@@ -3,8 +3,13 @@ package mrc
 import (
 	"time"
 
-	cabi "github.com/Edestuss0/MMA-Network-protocol/cabi"
+	cabi "github.com/Edestuss0/MMA/go"
 )
+
+type Config struct {
+	Server ServerConfig
+	TLS    *TLSConfig
+}
 
 // General server config
 type ServerConfig struct {
@@ -41,7 +46,19 @@ type BigBytesConfig struct {
 	ReqIDOrder      uint8
 }
 
-func DefaultConfig() (ServerConfig, error) {
+func DefaultConfig() (Config, error) {
+    server, err := DefaultServerConfig()
+    if err != nil {
+        return Config{}, err
+    }
+
+    return Config{
+        Server: server,
+        TLS:    nil,
+    }, nil
+}
+
+func DefaultServerConfig() (ServerConfig, error) {
 	output, err := cabi.DefaultServerConfig()
 	if err != nil {
 		return ServerConfig{}, err

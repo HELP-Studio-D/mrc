@@ -5,7 +5,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/Edestuss0/MMA-Network-protocol/cabi"
+	"github.com/Edestuss0/MMA/go"
 )
 
 type Status = cabi.ResponseOpcode

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	cabi "github.com/Edestuss0/MMA-Network-protocol/cabi"
+	cabi "github.com/Edestuss0/MMA/go"
 )
 
 // cabiResponseWriter adapts the native C ABI response builder

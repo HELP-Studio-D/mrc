@@ -3,7 +3,7 @@ package mrc
 import (
 	"errors"
 
-	cabi "github.com/Edestuss0/MMA-Network-protocol/cabi"
+	cabi "github.com/Edestuss0/MMA/go"
 )
 
 var (

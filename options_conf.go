@@ -6,55 +6,55 @@ import (
 )
 
 // Option represents a function that modifies server configuration.
-type Option func(*ServerConfig) error
+type Option func(*Config) error
 
 // WithBindIP sets the server bind address.
 func WithBindIP(ip string) Option {
-	return func(cfg *ServerConfig) error {
+	return func(cfg *Config) error {
 		if ip == "" {
 			return fmt.Errorf("mrc: bind IP cannot be empty")
 		}
 
-		cfg.BindIP = ip
+		cfg.Server.BindIP = ip
 		return nil
 	}
 }
 
 // WithPort sets the server port.
 func WithPort(port uint16) Option {
-	return func(cfg *ServerConfig) error {
-		cfg.Port = port
+	return func(cfg *Config) error {
+		cfg.Server.Port = port
 		return nil
 	}
 }
 
 // WithMaxInFlight sets the maximum number of concurrent requests.
 func WithMaxInFlight(limit uint32) Option {
-	return func(cfg *ServerConfig) error {
+	return func(cfg *Config) error {
 		if limit == 0 {
 			return fmt.Errorf("mrc: max in-flight must be greater than zero")
 		}
 
-		cfg.MaxInFlight = limit
+		cfg.Server.MaxInFlight = limit
 		return nil
 	}
 }
 
 // WithMaxBatch sets the maximum batch size.
 func WithMaxBatch(limit uint32) Option {
-	return func(cfg *ServerConfig) error {
+	return func(cfg *Config) error {
 		if limit == 0 {
 			return fmt.Errorf("mrc: max batch must be greater than zero")
 		}
 
-		cfg.MaxBatch = limit
+		cfg.Server.MaxBatch = limit
 		return nil
 	}
 }
 
 func WithFramer(framer FramerConfig) Option {
-	return func(cfg *ServerConfig) error {
-		cfg.Framer = FramerConfig{
+	return func(cfg *Config) error {
+		cfg.Server.Framer = FramerConfig{
 			MaxMessageLength: framer.MaxMessageLength,
 			OpcodePos:        framer.OpcodePos,
 			VersionPos:       framer.VersionPos,
@@ -73,33 +73,33 @@ func WithFramer(framer FramerConfig) Option {
 }
 
 func WithMaxConnections(limit uint32) Option {
-	return func(cfg *ServerConfig) error {
+	return func(cfg *Config) error {
 		if limit <= 0 {
 			return fmt.Errorf("mrc: limit must be greater than zero")
 		}
 
-		cfg.MaxConnections = limit
+		cfg.Server.MaxConnections = limit
 		return nil
 	}
 }
 
 func WithDrainTimeout(newTimeout time.Duration) Option {
-	return func(cfg *ServerConfig) error {
-		cfg.DrainTimeout = newTimeout
+	return func(cfg *Config) error {
+		cfg.Server.DrainTimeout = newTimeout
 		return nil
 	}
 }
 
 func WithShutdownGrace(newGrace time.Duration) Option {
-	return func(cfg *ServerConfig) error {
-		cfg.ShutdownGrace = newGrace
+	return func(cfg *Config) error {
+		cfg.Server.ShutdownGrace = newGrace
 		return nil
 	}
 }
 
 func WithRequestTimeout(newTimeout time.Duration) Option {
-	return func(cfg *ServerConfig) error {
-		cfg.RequestTimeout = newTimeout
+	return func(cfg *Config) error {
+		cfg.Server.RequestTimeout = newTimeout
 		return nil
 	}
 }

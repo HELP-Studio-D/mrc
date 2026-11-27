@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	cabi "github.com/Edestuss0/MMA-Network-protocol/cabi"
+	cabi "github.com/Edestuss0/MMA/go"
 )
 
 // ChannelHandlerFunc handles messages received through an established channel.

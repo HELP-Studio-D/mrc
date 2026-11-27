@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	cabi "github.com/Edestuss0/MMA-Network-protocol/cabi"
+	cabi "github.com/Edestuss0/MMA/go"
 )
 
 type Engine struct {
@@ -45,6 +45,7 @@ type Engine struct {
 	// Add more methods to engine
 	ServerConfig
 	RouterGroup
+	TLSConfig
 	Auth *AuthManager
 }
 
@@ -69,54 +70,63 @@ func NewWithOptions(options ...Option) (*Engine, error) {
 }
 
 // New creates a server using a configuration structure.
-func New(config ServerConfig) (*Engine, error) {
-	nativeConfig := cabi.ServerConfig{
-		BindIP:         config.BindIP,
-		Port:           config.Port,
-		MaxBatch:       config.MaxBatch,
-		MaxInFlight:    config.MaxInFlight,
-		MaxConnections: config.MaxConnections,
-		DrainTimeout:   config.DrainTimeout,
-		ShutdownGrace:  config.ShutdownGrace,
-		RequestTimeout: config.RequestTimeout,
-		Framer: cabi.FramerConfig{
-			MaxMessageLength: config.Framer.MaxMessageLength,
-			OpcodePos:        config.Framer.OpcodePos,
-			VersionPos:       config.Framer.VersionPos,
-			RouteLenPos:      config.Framer.RouteLenPos,
-			RouteOrder:       config.Framer.RouteOrder,
-			PayloadOrder:     config.Framer.PayloadOrder,
-			OptionsOrder:     config.Framer.OptionsOrder,
-			OptionsCountPos:  config.Framer.OptionsCountPos,
-			OptionsKeyFirst:  config.Framer.OptionsKeyFirst,
-			HeaderLength:     config.Framer.HeaderLength,
-			BigBytesConfig: cabi.BigBytesConfig{
-				OptionsLenOrder: config.Framer.BigBytesConfig.OptionsLenOrder,
-				PayloadLenOrder: config.Framer.BigBytesConfig.PayloadLenOrder,
-				ReqIDOrder:      config.Framer.BigBytesConfig.ReqIDOrder,
-			},
-		},
-	}
+func New(cfg Config) (*Engine, error) {
+	nativeConfig := toCABIConfig(cfg.Server)
 
-	native, err := cabi.NewServer(nativeConfig)
-	if err != nil {
-		return nil, err
-	}
+    var (
+        native *cabi.Server
+        err    error
+    )
 
-	engine := &Engine{
-		ServerConfig:   config,
-		native:         native,
-		routes:         make(map[string]struct{}),
-		channelRoutes:  make(map[string]struct{}),
-		done:           make(chan struct{}),
-		requestTimeout: config.RequestTimeout,
-	}
+    if cfg.TLS == nil {
+        native, err = cabi.NewServer(nativeConfig)
+    } else {
+        tlsConfig := *cfg.TLS
 
-	engine.RouterGroup = RouterGroup{
-		engine: engine,
-	}
+        if tlsConfig.CertificatePath == "" || tlsConfig.KeyPath == "" {
+            return nil, errors.New("mrc: TLS certificate and key are required")
+        }
 
-	return engine, nil
+        if tlsConfig.HandshakeTimeout == 0 {
+            tlsConfig.HandshakeTimeout = 10 * time.Second
+        }
+
+        if tlsConfig.HandshakeTimeout < time.Millisecond {
+            return nil, errors.New("mrc: invalid TLS handshake timeout")
+        }
+
+        native, err = cabi.NewServerWithTLS(
+            nativeConfig,
+            cabi.TLSConfig{
+                CertificatePath:  tlsConfig.CertificatePath,
+                KeyPath:          tlsConfig.KeyPath,
+                HandshakeTimeout: tlsConfig.HandshakeTimeout,
+            },
+        )
+    }
+
+    if err != nil {
+        return nil, fmt.Errorf("mrc: create native server: %w", err)
+    }
+
+    engine := &Engine{
+        ServerConfig:  cfg.Server,
+        native:        native,
+        routes:        make(map[string]struct{}),
+        channelRoutes: make(map[string]struct{}),
+        done:          make(chan struct{}),
+        requestTimeout: cfg.Server.RequestTimeout,
+    }
+
+    if cfg.TLS != nil {
+        engine.TLSConfig = *cfg.TLS
+    }
+
+    engine.RouterGroup = RouterGroup{
+        engine: engine,
+    }
+
+    return engine, nil
 }
 
 func (e *Engine) BoundPort() (int, error) {

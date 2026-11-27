@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/Edestuss0/MMA-Network-protocol/cabi"
+	"github.com/Edestuss0/MMA/go"
 )
 
 type RequestOption = cabi.Option
