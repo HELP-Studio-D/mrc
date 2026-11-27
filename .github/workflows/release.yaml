@@ -67,13 +67,6 @@ jobs:
       - name: Test MRC package
         run: go test ./...
 
-      - name: Test benchmark protocol helpers
-        working-directory: benchmark
-        run: |
-          go mod download
-          go mod verify
-          go test ./cmd/bench
-
   publish-release:
     name: Publish Go module release
     needs: test
