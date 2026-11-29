@@ -169,6 +169,56 @@ func (c *Claims) Value(key string) (any, bool) {
 	return value, exists
 }
 
+func (c *Claims) GetString(key string) string {
+	rawValue, ok := c.Value(key)
+	if !ok {
+		return ""
+	}
+
+	value, _ := rawValue.(string)
+    return value
+}
+
+func (c *Claims) GetInt(key string) int {
+	rawValue, ok := c.Value(key)
+	if !ok {
+		return 0
+	}
+
+	value, _ := rawValue.(int)
+    return value
+}
+
+func (c *Claims) GetBool(key string) bool {
+	rawValue, ok := c.Value(key)
+	if !ok {
+		return false
+	}
+
+	value, _ := rawValue.(bool)
+    return value
+}
+
+func (c *Claims) GetFloat32(key string) float32 {
+	rawValue, ok := c.Value(key)
+	if !ok {
+		return 0.0
+	}
+
+	value, _ := rawValue.(float32)
+    return value
+}
+
+func (c *Claims) GetFloat64(key string) float64 {
+	rawValue, ok := c.Value(key)
+	if !ok {
+		return 0.0
+	}
+
+	value, _ := rawValue.(float64)
+    return value
+}
+
 // SetClaims stores authenticated claims in Context.
 func (c *Context) SetClaims(claims *Claims) {
 	if claims == nil {
