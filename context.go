@@ -142,6 +142,77 @@ func (c *Context) Get(key string) (any, bool) {
 	return value, exists
 }
 
+func (c *Context) GetString(key string) string {
+	value, exists := c.Get(key)
+	if !exists {
+		return ""
+	}
+
+	valueStr, ok := value.(string)
+	if !ok {
+		return ""
+	}
+
+	return valueStr
+}
+
+func (c *Context) GetInt(key string) int {
+	value, exists := c.Get(key)
+	if !exists {
+		return 0
+	}
+
+	valueInt, ok := value.(int)
+	if !ok {
+		return 0
+	}
+
+	return valueInt
+}
+
+func (c *Context) GetBool(key string) bool {
+	value, exists := c.Get(key)
+	if !exists {
+		return false
+	}
+
+	valueBool, ok := value.(bool)
+	if !ok {
+		return false
+	}
+
+	return valueBool
+}
+
+func (c *Context) GetFloat32(key string) float32 {
+	value, exists := c.Get(key)
+	if !exists {
+		return 0.0
+	}
+
+	valueF32, ok := value.(float32)
+	if !ok {
+		return 0.0
+	}
+
+	return valueF32
+}
+
+func (c *Context) GetFloat64(key string) float64 {
+	value, exists := c.Get(key)
+	if !exists {
+		return 0.0
+	}
+
+	valueF64, ok := value.(float64)
+	if !ok {
+		return 0.0
+	}
+
+	return valueF64
+}
+
+
 // MustGet retrieves data or panics.
 func (c *Context) MustGet(key string) any {
 	value, exists := c.Get(key)

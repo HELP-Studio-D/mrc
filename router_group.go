@@ -1,6 +1,6 @@
 package mrc
 
-import "path"
+import "strings"
 
 type RouterGroup struct {
 	middleware HandlersChain
@@ -60,5 +60,17 @@ func (g *RouterGroup) Use(handlers ...HandlerFunc) {
 }
 
 func (g *RouterGroup) joinRoute(prefix, route string) string {
-	return path.Join(prefix, route)
+	var parts []string
+
+	for _, value := range []string{prefix, route} {
+		for _, part := range strings.Split(value, ".") {
+			part = strings.TrimSpace(part)
+
+			if part != "" {
+				parts = append(parts, part)
+			}
+		}
+	}
+
+	return strings.Join(parts, ".")
 }
