@@ -2,6 +2,7 @@ package mrc
 
 import (
 	"errors"
+	"time"
 
 	cabi "github.com/Edestuss0/MMA/go"
 )
@@ -16,8 +17,22 @@ func (e *Engine) Run() error {
 		return err
 	}
 
-	<-e.done
-	return nil
+	keepAlive := time.NewTicker(time.Hour)
+	defer keepAlive.Stop()
+
+	for {
+		select {
+		case <-e.done:
+			return nil
+		case <-keepAlive.C:
+		}
+	}
+}
+
+func (e *Engine) signalDone() {
+	e.closeOnce.Do(func() {
+		close(e.done)
+	})
 }
 
 func (e *Engine) Stop() error {
@@ -48,7 +63,11 @@ func (e *Engine) Stop() error {
 		_ = handle.Close()
 	}
 
-	return e.native.Stop()
+	err := e.native.Stop()
+
+	e.signalDone()
+
+	return err 
 }
 
 // Start starts the underlying native server.
@@ -114,10 +133,6 @@ func (e *Engine) Close() error {
 	e.closed = true
 	native := e.native
 
-	e.closeOnce.Do(func() {
-		close(e.done)
-	})
-
 	e.mu.Unlock()
 
 	handle := e.takeChannelHandle()
@@ -130,7 +145,11 @@ func (e *Engine) Close() error {
 		return ErrServerNotInitialized
 	}
 
-	return native.Close()
+	err := native.Close()
+
+	e.signalDone()
+
+	return err
 }
 
 func (e *Engine) takeChannelHandle() *cabi.ServerHandle {
