@@ -1,4 +1,4 @@
-package mrc
+package auth
 
 import (
 	"errors"
@@ -8,9 +8,7 @@ import (
 )
 
 // HashPass generates a bcrypt hash of a password.
-func (a *AuthManager) HashPass(
-	password string,
-) (string, error) {
+func (a *AuthManager) HashPass(password string) (string, error) {
 	if a == nil {
 		return "", ErrAuthNotConfigured
 	}
@@ -19,7 +17,7 @@ func (a *AuthManager) HashPass(
 		return "", ErrEmptyPassword
 	}
 
-	if len([]byte(password)) > 72 {
+	if len(password) > 72 {
 		return "", ErrPasswordTooLong
 	}
 
@@ -39,10 +37,7 @@ func (a *AuthManager) HashPass(
 
 // CheckPass checks a password against its bcrypt hash.
 // A password mismatch returns (false, nil).
-func (a *AuthManager) CheckPass(
-	password string,
-	hash string,
-) (bool, error) {
+func (a *AuthManager) CheckPass(password string, hash string) (bool, error) {
 	if a == nil {
 		return false, ErrAuthNotConfigured
 	}
@@ -51,7 +46,7 @@ func (a *AuthManager) CheckPass(
 		return false, ErrEmptyPassword
 	}
 
-	if len([]byte(password)) > 72 {
+	if len(password) > 72 {
 		return false, ErrPasswordTooLong
 	}
 

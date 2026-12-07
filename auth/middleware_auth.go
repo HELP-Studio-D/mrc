@@ -1,23 +1,21 @@
-package mrc
+package auth
 
 import (
 	"errors"
 	"strings"
+
+	"github.com/HELP-Studio-D/mrc/internal/core"
 )
 
 // TokenExtractor extracts a raw JWT from the current request.
-type TokenExtractor func(
-	c *Context,
-) (string, error)
+type TokenExtractor func(c *core.Context) (string, error)
 
 var ErrInvalidAuthorizationHeader = errors.New(
 	"mrc: invalid authorization header",
 )
 
 // ExtractBearerToken extracts JWT from an Authorization header.
-func ExtractBearerToken(
-	authorization string,
-) (string, error) {
+func ExtractBearerToken(authorization string) (string, error) {
 	parts := strings.Fields(authorization)
 
 	if len(parts) != 2 {
@@ -32,9 +30,7 @@ func ExtractBearerToken(
 }
 
 // Middleware creates JWT authentication middleware.
-func (a *AuthManager) Middleware(
-	extract TokenExtractor,
-) (HandlerFunc, error) {
+func (a *AuthManager) Middleware(extract TokenExtractor) (core.HandlerFunc, error) {
 	if a == nil {
 		return nil, ErrAuthNotConfigured
 	}
@@ -45,8 +41,8 @@ func (a *AuthManager) Middleware(
 		)
 	}
 
-	return func(c *Context) {
-		if c == nil || !c.active {
+	return func(c *core.Context) {
+		if c == nil || !c.Active() {
 			return
 		}
 
@@ -54,7 +50,7 @@ func (a *AuthManager) Middleware(
 		if err != nil || strings.TrimSpace(tokenString) == "" {
 			c.Abort()
 
-			_ = c.JSON(StatusUnauthorized, H{
+			c.JSON(core.StatusUnauthorized, core.H{
 				"error": "unauthorized",
 			})
 
@@ -66,7 +62,7 @@ func (a *AuthManager) Middleware(
 			// Do not expose JWT parsing details to clients.
 			c.Abort()
 
-			_ = c.JSON(StatusUnauthorized, H{
+			c.JSON(core.StatusUnauthorized, core.H{
 				"error": "unauthorized",
 			})
 

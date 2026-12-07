@@ -1,39 +1,41 @@
-package mrc
+package auth
 
 import (
 	"encoding/json"
 	"errors"
 	"testing"
+
+	"github.com/HELP-Studio-D/mrc/internal/core"
 )
 
 type authTestWriter struct {
-	status  Status
+	status  core.Status
 	payload []byte
 	options map[string]string
 }
 
-func (w *authTestWriter) SetStatus(status Status) error {
+func (w *authTestWriter) SetStatus(status core.Status) {
 	w.status = status
-	return nil
+	return
 }
 
-func (w *authTestWriter) SetPayload(payload []byte) error {
+func (w *authTestWriter) SetPayload(payload []byte) {
 	w.payload = append([]byte(nil), payload...)
-	return nil
+	return
 }
 
-func (w *authTestWriter) AddOption(key, value string) error {
+func (w *authTestWriter) AddOption(key, value string) {
 	if w.options == nil {
 		w.options = make(map[string]string)
 	}
 
 	if _, exists := w.options[key]; exists {
-		return errors.New("duplicate response option")
+		return 
 	}
 
 	w.options[key] = value
 
-	return nil
+	return
 }
 
 func TestExtractBearerToken(t *testing.T) {
@@ -113,7 +115,7 @@ func TestAuthMiddlewareAcceptsValidToken(t *testing.T) {
 	}
 
 	middleware, err := manager.Middleware(
-		func(c *Context) (string, error) {
+		func(c *core.Context) (string, error) {
 			return token, nil
 		},
 	)
@@ -122,7 +124,7 @@ func TestAuthMiddlewareAcceptsValidToken(t *testing.T) {
 	}
 
 	writer := &authTestWriter{}
-	ctx := NewContext(nil, writer, nil)
+	ctx := core.NewContext(nil, writer, nil)
 
 	middleware(ctx)
 
@@ -152,7 +154,7 @@ func TestAuthMiddlewareRejectsInvalidToken(t *testing.T) {
 	manager := newTestAuthManager(t)
 
 	middleware, err := manager.Middleware(
-		func(c *Context) (string, error) {
+		func(c *core.Context) (string, error) {
 			return "invalid-token", nil
 		},
 	)
@@ -161,7 +163,7 @@ func TestAuthMiddlewareRejectsInvalidToken(t *testing.T) {
 	}
 
 	writer := &authTestWriter{}
-	ctx := NewContext(nil, writer, nil)
+	ctx := core.NewContext(nil, writer, nil)
 
 	middleware(ctx)
 
@@ -169,7 +171,7 @@ func TestAuthMiddlewareRejectsInvalidToken(t *testing.T) {
 		t.Fatal("expected request to be aborted")
 	}
 
-	if writer.status != StatusUnauthorized {
+	if writer.status != core.StatusUnauthorized {
 		t.Fatalf(
 			"expected StatusUnauthorized, got %v",
 			writer.status,
@@ -195,7 +197,7 @@ func TestAuthMiddlewareRejectsMissingToken(t *testing.T) {
 	manager := newTestAuthManager(t)
 
 	middleware, err := manager.Middleware(
-		func(c *Context) (string, error) {
+		func(c *core.Context) (string, error) {
 			return "", nil
 		},
 	)
@@ -204,7 +206,7 @@ func TestAuthMiddlewareRejectsMissingToken(t *testing.T) {
 	}
 
 	writer := &authTestWriter{}
-	ctx := NewContext(nil, writer, nil)
+	ctx := core.NewContext(nil, writer, nil)
 
 	middleware(ctx)
 
@@ -212,7 +214,7 @@ func TestAuthMiddlewareRejectsMissingToken(t *testing.T) {
 		t.Fatal("expected request to be aborted")
 	}
 
-	if writer.status != StatusUnauthorized {
+	if writer.status != core.StatusUnauthorized {
 		t.Fatalf(
 			"expected StatusUnauthorized, got %v",
 			writer.status,
@@ -224,7 +226,7 @@ func TestAuthMiddlewareRejectsExtractorError(t *testing.T) {
 	manager := newTestAuthManager(t)
 
 	middleware, err := manager.Middleware(
-		func(c *Context) (string, error) {
+		func(c *core.Context) (string, error) {
 			return "", errors.New("header not found")
 		},
 	)
@@ -233,7 +235,7 @@ func TestAuthMiddlewareRejectsExtractorError(t *testing.T) {
 	}
 
 	writer := &authTestWriter{}
-	ctx := NewContext(nil, writer, nil)
+	ctx := core.NewContext(nil, writer, nil)
 
 	middleware(ctx)
 
@@ -241,7 +243,7 @@ func TestAuthMiddlewareRejectsExtractorError(t *testing.T) {
 		t.Fatal("expected request to be aborted")
 	}
 
-	if writer.status != StatusUnauthorized {
+	if writer.status != core.StatusUnauthorized {
 		t.Fatalf(
 			"expected StatusUnauthorized, got %v",
 			writer.status,

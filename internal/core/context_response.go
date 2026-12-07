@@ -1,11 +1,10 @@
-package mrc
+package core
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
+
 	"github.com/goccy/go-json"
-	"sync"
 )
 
 const (
@@ -15,69 +14,56 @@ const (
 	MIMETextPlain       = "text/plain; charset=utf-8"
 )
 
+func (c *Context) Status(status Status) {
+	_ = c.statusWithError(status)
+}
+
 // Status sets the response status without writing the payload
-func (c *Context) Status(status Status) error {
+func (c *Context) statusWithError(status Status) error {
 	if err := c.ensureWritable(); err != nil {
 		return c.recordWriteError(err)
 	}
 
-	if err := c.response.SetStatus(status); err != nil {
-		return c.recordWriteError(err)
-	}
-
+	c.response.SetStatus(status)
 	c.status = status
 	return nil
 }
 
-const maxPooledJSONBufferCap = 1 << 20 // 1 MiB
+func (c *Context) JSON(status Status, value any) {
+	_ = c.jsonWithError(status, value)
+}
 
 // JSON serializes the object and sets it in the payload.
-func (c *Context) JSON(status Status, value any) error {
+// The returned byte slice remains owned by the native ResponseBuilder until
+// the MMA callback completes, so it must not be returned to a pool here.
+func (c *Context) jsonWithError(status Status, value any) error {
 	if err := c.ensureWritable(); err != nil {
 		return c.recordWriteError(err)
 	}
 
-	buf := jsonBufferPool.Get().(*bytes.Buffer)
-	buf.Reset()
-
-	defer func() {
-		if buf.Cap() <= maxPooledJSONBufferCap {
-			buf.Reset()
-			jsonBufferPool.Put(buf)
-		}
-	}()
-
-	enc := json.NewEncoder(buf)
-	enc.SetEscapeHTML(false)
-
-	if err := enc.Encode(value); err != nil {
-		return fmt.Errorf("mrc: JSON encode: %w", err)
-	}
-
-	payload := buf.Bytes()
-
-	if n := len(payload); n > 0 && payload[n-1] == '\n' {
-		payload = payload[:n-1]
+	payload, err := json.Marshal(value)
+	if err != nil {
+		return c.recordWriteError(fmt.Errorf("mrc: JSON encode: %w", err))
 	}
 
 	return c.write(status, MIMEApplicationJSON, payload)
 }
 
+func (c *Context) Bytes(status Status, contentType string, bytes []byte) {
+	_ = c.bytesWithError(status, contentType, bytes)
+}
+
 // Data writes arbitrary bytes to the payload
-func (c *Context) Data(
-	status Status,
-	contentType string,
-	data []byte,
-) error {
-	return c.write(status, contentType, data)
+func (c *Context) bytesWithError(status Status, contentType string, bytes []byte) error {
+	return c.write(status, contentType, bytes)
+}
+
+func (c *Context) String(status Status, format string, values ...any) {
+	_ = c.stringWithError(status, format, values...)
 }
 
 // String sends a text payload
-func (c *Context) String(
-	status Status,
-	format string,
-	values ...any,
-) error {
+func (c *Context) stringWithError(status Status, format string, values ...any) error {
 	value := fmt.Sprintf(format, values...)
 
 	return c.write(
@@ -88,31 +74,20 @@ func (c *Context) String(
 }
 
 // Unified internal operation for writing a response
-func (c *Context) write(
-	status Status,
-	contentType string,
-	payload []byte,
-) error {
+func (c *Context) write(status Status, contentType string, payload []byte) error {
 	if err := c.ensureWritable(); err != nil {
-		return err
+		return c.recordWriteError(err)
 	}
 
 	if contentType != "" {
-		if err := c.AddResponseOption(
+		c.AddResponseOption(
 			OptionContentType,
 			contentType,
-		); err != nil {
-			return err
-		}
+		)
 	}
 
-	if err := c.response.SetStatus(status); err != nil {
-		return c.recordWriteError(err)
-	}
-
-	if err := c.response.SetPayload(payload); err != nil {
-		return c.recordWriteError(err)
-	}
+	c.response.SetStatus(status)
+	c.response.SetPayload(payload)
 
 	c.status = status
 	c.responseSize = len(payload)
@@ -121,8 +96,12 @@ func (c *Context) write(
 	return nil
 }
 
+func (c *Context) AddResponseOption(key, value string) {
+	_ = c.addResponseOptionWithError(key, value)
+}
+
 // AddResponseOption adds response metadata
-func (c *Context) AddResponseOption(key, value string) error {
+func (c *Context) addResponseOptionWithError(key, value string) error {
 	if err := c.ensureWritable(); err != nil {
 		return c.recordWriteError(err)
 	}
@@ -143,29 +122,21 @@ func (c *Context) AddResponseOption(key, value string) error {
 		)
 	}
 
-	if err := c.response.AddOption(key, value); err != nil {
-		return c.recordWriteError(err)
-	}
-
+	c.response.AddOption(key, value)
 	c.responseOptions[key] = value
 	return nil
 }
 
 // AbortWithStatusJSON generates a JSON response and aborts the chain
-func (c *Context) AbortWithStatusJSON(
-	status Status,
-	value any,
-) error {
-	err := c.JSON(status, value)
+func (c *Context) AbortWithStatusJSON(status Status, value any) {
+	c.JSON(status, value)
 	c.Abort()
-	return err
 }
 
 // AbortWithStatus sets the status and interrupts the chain
-func (c *Context) AbortWithStatus(status Status) error {
-	err := c.Status(status)
+func (c *Context) AbortWithStatus(status Status) {
+	c.Status(status)
 	c.Abort()
-	return err
 }
 
 func (c *Context) ensureWritable() error {
@@ -190,10 +161,4 @@ func (c *Context) recordWriteError(err error) error {
 	}
 
 	return err
-}
-
-var jsonBufferPool = sync.Pool{
-	New: func() any {
-		return new(bytes.Buffer)
-	},
 }

@@ -74,11 +74,13 @@ MRC separates server functionality into several layers:
 
 | Package | Contents |
 |---|---|
-| `github.com/HELP-Studio-D/mrc` | Engine, configuration, routing, Context, Request, Channel, JWT, Claims, and bcrypt |
-| `github.com/HELP-Studio-D/mrc/middleware` | Logger and Recovery middleware |
-| `github.com/HELP-Studio-D/mrc/auth` | Configuration-only types `Config`, `JWTConfig`, and `PasswordConfig`; the runtime authentication manager is in the root `mrc` package |
-
-The `mrc/auth` subpackage exports configuration structs only. Its `Config` contains `JWT` and `Password`; its `JWTConfig` contains `SigningKey`, `Issuer`, and `AccessTTL`; its `PasswordConfig` contains `Algorithm` and `BcryptCost`. These types are distinct from the root-package `mrc.AuthConfig`, `mrc.JWTConfig`, and `mrc.PasswordConfig` accepted by `Engine.ConfigureAuth()`; they are not aliases and are not accepted by that method.
+| `github.com/HELP-Studio-D/mrc` | Engine facade, configuration, public handler aliases, and high-level API |
+| `github.com/HELP-Studio-D/mrc/low` | Direct low-level wrapper around MMA; Engine exposes a restricted `Engine.Low` interface |
+| `github.com/HELP-Studio-D/mrc/auth` | AuthManager, JWT operations, password hashing, and authentication middleware |
+| `github.com/HELP-Studio-D/mrc/auth/claims` | Claims data and role/permission helpers |
+| `github.com/HELP-Studio-D/mrc/middleware` | Logger, Recovery, and the `Engine.Middleware` facade |
+| `github.com/HELP-Studio-D/mrc/router` | Route registration and route groups used by Engine |
+| `github.com/HELP-Studio-D/mrc/internal/core` | Internal shared Context, Request, and handler contracts; not importable by applications |
 
 ---
 
@@ -98,19 +100,20 @@ go get github.com/HELP-Studio-D/mrc
 
 ### 2.2. Minimal server
 
-`NewWithOptions()` creates a server from the MMA default configuration and applies functional options. `Handle()` registers a handler under a string route name. `Run()` starts the server and blocks until the Engine is closed.
+`NewWithOptions()` creates an Engine from the MMA default configuration and applies functional options. Register routes and middleware before calling `Run(ctx)`. The High-level `Run` owns startup and shuts the server down when the context is canceled; `Close()` can also be called directly.
 
 ```go
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/HELP-Studio-D/mrc"
-	"github.com/HELP-Studio-D/mrc/middleware"
 )
 
 func main() {
@@ -121,37 +124,23 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	defer engine.Close()
 
-	engine.Use(
-		middleware.Logger(),
-		middleware.Recovery(),
-	)
-
-	engine.Handle("health", func(c *mrc.Context) {
-		if err := c.JSON(mrc.StatusOK, mrc.H{
-			"status": "online",
-		}); err != nil {
-			c.Error(err)
-		}
-	})
-
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(signals)
-
-	go func() {
-		<-signals
-		if err := engine.Close(); err != nil {
-			log.Printf("server close: %v", err)
-		}
-	}()
-
-	if err := engine.Run(); err != nil {
-		log.Printf("server run: %v", err)
+	if err := engine.Middleware.Logger(); err != nil {
+		log.Fatal(err)
 	}
 
-	if err := engine.Close(); err != nil {
-		log.Printf("server close: %v", err)
+	if err := engine.Handle("health", func(c *mrc.Context) {
+		_ = c.JSON(mrc.StatusOK, mrc.H{"status": "online"})
+	}); err != nil {
+		log.Fatal(err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := engine.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		log.Fatal(err)
 	}
 }
 ```
@@ -163,7 +152,7 @@ func main() {
 1. `NewWithOptions()` gets the default configuration from the C ABI and applies `WithBindIP` and `WithPort`.
 2. `Use()` adds global middleware.
 3. `Handle()` registers a route and copies the current middleware chain into it.
-4. `Run()` starts the native server and waits for the Engine to close.
+4. `Run(ctx)` starts the native server and waits for context cancellation or `Close()`.
 5. `Close()` stops and releases the native server and unblocks `Run()`.
 
 ---
@@ -339,29 +328,29 @@ The MRC Go request context gets its timeout from the configuration when the Engi
 
 ## 4. Engine and lifecycle
 
-`Engine` is the central application object. It contains the server configuration, global middleware chain, registered route tables, Channel handle, and `AuthManager`.
+`Engine` is the composition root for MRC modules. It exposes `Low`, `Auth`, and `Middleware`, and owns the High-level configuration and lifecycle. Low-level server access, authentication, middleware, and routing implementations live in separate packages.
 
-### 4.1. Engine methods
+### 4.1. Engine API
 
-| Method | Signature | Purpose |
-|---|---|---|
-| `New` | `New(config ServerConfig) (*Engine, error)` | Creates an Engine from a configuration struct |
-| `NewWithOptions` | `NewWithOptions(options ...Option) (*Engine, error)` | Creates an Engine from defaults and functional options |
-| `DefaultConfig` | `DefaultConfig() (ServerConfig, error)` | Gets the MMA default configuration |
-| `Use` | `Use(handlers ...HandlerFunc)` | Adds global middleware |
-| `Handle` | `Handle(route string, handlers ...HandlerFunc)` | Registers a regular route |
-| `Group` | `Group(prefix string, handlers ...HandlerFunc) *RouterGroup` | Creates a route group |
-| `HandleChannel` | `HandleChannel(route string, handler ChannelHandlerFunc) error` | Registers a Channel handler |
-| `Run` | `Run() error` | Starts the server and blocks until `Close()` |
-| `Stop` | `Stop() error` | Stops the native server |
-| `Close` | `Close() error` | Stops the server, releases native resources, and unblocks `Run()` |
-| `BoundPort` | `BoundPort() (int, error)` | Returns the port on which the server is listening |
-| `ChangeConfig` | `ChangeConfig(ServerConfig) error` | Passes dynamically applicable settings to the native server |
-| `SendToChannel` | `SendToChannel(connectionID uint32, message ChannelMessage) error` | Sends a message to a specific Channel connection |
-| `Broadcast` | `Broadcast(message ChannelMessage) error` | Sends a message to all Channel connections |
-| `ConfigureAuth` | `ConfigureAuth(cfg AuthConfig) error` | Creates and attaches an `AuthManager` |
+| Method / field | Purpose |
+|---|---|
+| `New(Config)` / `NewWithOptions(...)` | Create the High-level Engine |
+| `Handle(route, handlers...) error` | Register a regular route |
+| `HandleChannel(route, handler) error` | Register a High-level channel handler |
+| `Group(prefix, handlers...)` | Create a route group |
+| `Run(ctx) error` | Start and block until context cancellation or `Close()` |
+| `Close() error` | Stop the native server and release resources |
+| `ChangeConfig(ServerConfig) error` | Update settings supported by the running native server |
+| `SendToChannel(...)` / `Broadcast(...)` | Send a channel message |
+| `ConfigureAuth(AuthConfig) error` | Configure the Engine's Auth module |
 
-`ServerConfig` and `RouterGroup` are embedded in `Engine`. Configuration fields are therefore promoted to Engine, and `Group`, `Handle`, and `Use` are available directly on the Engine. `Engine.Auth` is `nil` until `ConfigureAuth()` is called.
+Engine also exposes three module entry points:
+
+- `engine.Low` — low-level MMA operations. Its interface deliberately excludes `Start()` and `Close()` because Engine owns lifecycle when Low is attached to High.
+- `engine.Auth` — JWT, claims-related middleware creation, and password operations. Configure it with `engine.ConfigureAuth(...)` first.
+- `engine.Middleware` — global middleware registration and built-in Logger / Recovery helpers.
+
+The standalone `mrc/low` package can be used directly when an application wants to own the low-level server lifecycle itself.
 
 ### 4.2. Lifecycle
 
@@ -369,31 +358,26 @@ The MRC Go request context gets its timeout from the configuration when the Engi
 New / NewWithOptions
         |
         v
-Use / Group / Handle / HandleChannel
+Register middleware and routes
         |
         v
-      Run()
+     Run(ctx)
         |
-        +---- starts the native server
-        |
-        +---- blocks the calling goroutine
+        +---- starts the Low server
+        +---- waits for ctx cancellation or Engine.Close()
                     |
                     v
-                 Close()
+              Low.Close()
                     |
-                    +---- closes done
-                    +---- stops the native server
-                    +---- releases resources
+                    +---- stops MMA and releases native resources
                     |
                     v
                 Run() returns
 ```
 
-The current public API exports `Run()`, but does not expose a separate public `Start()`. The internal `start()` method starts the native server, after which `Run()` waits on the `done` channel.
+`Run(ctx)` starts the server internally. The caller does not need a separate goroutine to wait for an OS signal and call `Close()`: use `signal.NotifyContext` in `main` and pass that context to `Run`. If another goroutine calls `Engine.Close()`, the `done` signal unblocks `Run()` after the native close has completed successfully.
 
-`Stop()` stops the native server but does not close `done`. Therefore, `Stop()` alone does not unblock a running `Run()`; `Close()` is used to finish the Engine lifecycle and return from `Run()`.
-
-`Close()` can be called more than once; subsequent calls return `nil`. It closes `done` before calling the native close operation, so `Run()` may return while `Close()` is still releasing native resources. `Stop()` does not put the Engine into a state that supports restarting. Restarting the same Engine is not a supported workflow.
+`Close()` is idempotent after successful closure. Concurrent callers wait for the same close attempt and receive its result. If native closure fails, the Engine remains retryable and `Run(ctx)` returns the error when shutdown was triggered by its context.
 
 ### 4.3. Bound port
 
@@ -434,34 +418,34 @@ A route is an MMA command name. The current API does not provide separate `GET`,
 
 A route is registered before the server starts. It must be a non-empty UTF-8 string within the protocol limit of 255 bytes. Route names are case-sensitive.
 
-**`Engine.Handle()` does not return an error.** In the current implementation, route validation errors and native `RegisterRoute` errors are not returned to the caller. Routes therefore need to be valid and unique before registration; `Handle()` does not expose a separate registration result.
+`Engine.Handle()` returns route validation errors, duplicate-route errors, and native registration errors to the caller.
 
 ### 5.2. Groups
 
 `RouterGroup` combines routes under a common prefix and adds local middleware.
 
 ```go
-api := engine.Group("/api")
+api := engine.Group("api")
 
-api.Handle("/health", func(c *mrc.Context) {
+api.Handle("health", func(c *mrc.Context) {
 	_ = c.JSON(mrc.StatusOK, mrc.H{"status": "ok"})
 })
 
-v1 := api.Group("/v1")
-v1.Handle("/users", listUsers)
-v1.Handle("/profile", getProfile)
+v1 := api.Group("v1")
+v1.Handle("users", listUsers)
+v1.Handle("profile", getProfile)
 ```
 
 Nested groups inherit middleware from their parent group as it exists when the child group is created:
 
 ```go
-api := engine.Group("/api", apiAccessMiddleware)
+api := engine.Group("api", apiAccessMiddleware)
 
-v1 := api.Group("/v1", versionMiddleware)
-v1.Handle("/users", listUsers)
+v1 := api.Group("v1", versionMiddleware)
+v1.Handle("users", listUsers)
 ```
 
-Group prefixes and route names are joined with `path.Join`. Repeated separators and `.` / `..` segments are normalized according to `path.Join` rules.
+A group prefix and route are joined with a dot: `api` + `users.list` becomes `api.users.list`. Empty segments and repeated dots are removed; slashes are not route separators.
 
 ### 5.3. Middleware order
 
@@ -483,9 +467,9 @@ v1 := api.Group("v1", versionMiddleware)
 v1.Handle("users", authMiddleware, listUsers)
 ```
 
-The handler chain is copied when a route is registered. Middleware added with `engine.Use()` after a route has been registered is not added to that existing route. Likewise, `Group()` copies the parent middleware when the child group is created, and `RouterGroup.Use()` affects routes registered after that call rather than routes already registered. Registration is performed before the Engine starts.
+The handler chain is assembled when a route is registered. Global middleware registered with `engine.Use()` before route registration is included, even if the group was created earlier. Global middleware added after a route has been registered is not added to that route. `Group()` copies the parent group middleware when the child group is created, and `RouterGroup.Use()` affects routes registered after that call rather than routes already registered. Registration is performed before the Engine starts.
 
-`Engine.Handle()` and `RouterGroup.Handle()` do not return errors.
+`Engine.Handle()` and `RouterGroup.Handle()` return registration errors.
 
 ### 5.4. `Next()` and `Abort()` semantics
 
@@ -691,7 +675,7 @@ if err := c.JSON(mrc.StatusOK, mrc.H{
 
 `mrc.H` is an alias for `map[string]any`.
 
-JSON buffers are reused through `sync.Pool`. Buffers with capacity greater than 1 MiB are not returned to the pool.
+JSON serialization uses `json.Marshal`. The returned payload is not returned to a buffer pool because the MMA response builder may retain the payload until the route callback completes.
 
 ### 8.2. String
 
@@ -923,7 +907,7 @@ engine.HandleChannel("chat.message", func(c *mrc.ChannelContext) {
 - the route is non-empty and the handler is non-nil;
 - the route is not already registered as a regular or Channel route.
 
-A regular route and a Channel route cannot share the same name. `HandleChannel()` checks for an existing regular route, but `Handle()` does not symmetrically inspect `channelRoutes` in the Go layer. If a Channel route is registered first and a regular route with the same name is added afterward, the duplicate can be detected when the native router is assembled at server start.
+A regular route and a Channel route cannot share the same name. The Go router checks both route tables before registering either kind.
 
 ### 10.2. ChannelContext
 
@@ -978,7 +962,7 @@ if err := engine.Broadcast(message); err != nil {
 
 ## 11. Authentication: JWT, Claims, and bcrypt
 
-Authentication is integrated into the root `mrc` package and configured through `Engine.ConfigureAuth()`. A separate runtime package is not required.
+Authentication is implemented in `github.com/HELP-Studio-D/mrc/auth` and is exposed through `engine.Auth` after calling `engine.ConfigureAuth()`.
 
 ### 11.1. Auth configuration
 
@@ -1242,7 +1226,7 @@ type Token struct {
 | `ErrEngineClosed` | Auth configuration called on a closed Engine |
 | `ErrInvalidAuthorizationHeader` | String does not match the Bearer format |
 
-`Handle()` and `RouterGroup.Handle()` do not return errors. `HandleChannel()` returns a registration error.
+`Handle()` and `RouterGroup.Handle()` return registration errors. `HandleChannel()` also returns a registration error.
 
 ### 12.3. Errors stored in Context
 
@@ -1254,11 +1238,11 @@ type Token struct {
 
 - MRC is not an HTTP server. It does not implement HTTP methods, URL path parameters, wildcard routing, cookies, HTTP header parsing, or `net/http` handler compatibility.
 - A route is an MMA string identifier. Its length is limited to 255 bytes and it must be valid UTF-8.
-- `Engine.Handle()` and `RouterGroup.Handle()` do not return errors. The current `Engine.Handle()` implementation does not expose route validation failures or native registration errors to the caller.
-- `HandleChannel()` returns registration errors. A regular and Channel route cannot share a name; if a Channel route is registered first, regular `Handle()` does not inspect `channelRoutes` in the Go layer, and a duplicate can surface while the native router is being assembled at startup.
+- `Engine.Handle()` and `RouterGroup.Handle()` return registration errors. The current `Engine.Handle()` implementation returns route validation failures and native registration errors to the caller.
+- `Engine.Handle()`, `RouterGroup.Handle()`, and `HandleChannel()` return registration errors. A regular route and a Channel route cannot share a name; the conflict is checked in the Go layer before registration with MMA.
 - Routes and middleware are registered before server startup. Handler chains are copied when `Handle()` is called.
-- The public API has a blocking `Run()` and no public `Start()`. `Run()` waits for `done`; `Stop()` stops the native server but does not close `done`. `Close()` unblocks `Run()`.
-- `Stop()` does not leave the Engine in a state that supports restarting.
+- The High API provides blocking `Run(ctx)` and `Close()`. The standalone Low API provides `Start()` and `Close()`; MRC does not expose a separate `Stop()`.
+- An Engine is single-use: create a new Engine after it has been closed.
 - `ChangeConfig()` delegates to the C ABI. Not all configuration fields are dynamically applied to a running server; the Go-side request timeout is also not refreshed by this method.
 - The request callback receives a `context.WithTimeout()` using `ServerConfig.RequestTimeout`. The context signals deadline expiration, but it cannot forcibly terminate arbitrary Go code. Long-running operations should use `c.Context()` or `c.Request.Context()` and support cancellation.
 - Synchronous Go callbacks do not become cancellable just because `RequestTimeout` is set. A blocking call that does not observe the context continues until it returns.
@@ -1334,7 +1318,7 @@ The root package also exports the following types:
 | `ChannelHandlerFunc` | Channel callback type: `func(*ChannelContext)` |
 | `ChannelMessage` | Outgoing Channel message (`ReqID`, `Payload`, `Options`) |
 | `TokenExtractor` | Function that extracts a JWT from the current Context |
-| `RouteHandler` | Low-level callback `func(*cabi.Request, *cabi.ResponseBuilder) error`; regular routing uses `HandlerFunc` |
+| `RouteHandler` | Low-level callback `func(*cabi.RequestInfo, *cabi.ResponseBuilder) error`; regular routing uses `HandlerFunc` |
 
 `NewContext()` and `NewRequest()` are available for adapters and low-level integrations. Regular application code uses Context and Request instances created by the MRC route adapter.
 
@@ -1345,18 +1329,16 @@ The root package also exports the following types:
 | Path | Contents |
 |---|---|
 | `config.go`, `options_conf.go` | Server configuration and functional options |
-| `engine.go`, `server.go` | Engine creation, start, stop, and close |
-| `router.go`, `router_group.go` | Regular routes, callbacks, and groups |
-| `context.go` | Context, handler chain, request-scoped storage, and errors |
-| `context_request.go` | Request and JSON binding |
-| `context_response.go` | JSON, String, Data, status, and response options |
-| `context_token.go`, `claims.go` | Token and Claims storage in Context |
-| `channel.go`, `channel_context.go` | Channel handlers, sending, and broadcast |
-| `auth.go`, `jwt.go`, `password.go`, `middleware_auth.go` | JWT, bcrypt, and authentication middleware |
-| `middleware/middleware_logger.go` | Logger middleware and formatting |
-| `middleware/middleware_recovery.go` | Recovery middleware |
+| `api_types.go`, `constants.go`, `errors.go` | Public aliases, statuses, and errors |
+| `config.go`, `options_conf.go`, `tls.go` | Server configuration, TLS, and functional options |
+| `engine.go`, `server.go`, `userUseable.go` | Engine composition, internal lifecycle, and the public Engine API |
+| `low/` | MMA C ABI wrapper, native Server, and ServerHandle |
+| `auth/`, `auth/claims/` | AuthManager, JWT, bcrypt, Claims, and authentication middleware |
+| `middleware/` | Logger, Recovery, and the `Engine.Middleware` facade |
+| `router/` | Route registration, groups, and callback adapters |
+| `internal/core/` | Shared Context, Request, ChannelContext, and handler implementations |
+| `channel.go` | Internal Engine methods for sending Channel messages |
 | `examples/FastStart/main.go` | Minimal server example |
-| `benchmark/` | Network and JSON serialization benchmarks |
 | `go.mod`, `go.sum` | Go module dependencies |
 
 The frame format and C ABI specifications are maintained in [MMA Network Protocol](https://github.com/Edestuss0/MMA-Network-protocol) and its protocol documentation examples.

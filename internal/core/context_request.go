@@ -1,11 +1,11 @@
-package mrc
+package core
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 
-	"github.com/Edestuss0/MMA/go"
+	cabi "github.com/Edestuss0/MMA/go"
 )
 
 type RequestOption = cabi.Option
@@ -24,7 +24,11 @@ type Request struct {
 
 var ErrEmptyPayload = errors.New("mrc: request payload is empty")
 
-func NewRequest(source *cabi.Request, ctx context.Context) *Request {
+func NewRequest(source *cabi.RequestInfo, ctx context.Context) *Request {
+	if source == nil {
+		return nil
+	}
+
 	options := append([]RequestOption(nil), source.Options...)
 	payload := append([]byte(nil), source.Payload...)
 
@@ -88,15 +92,10 @@ func (c *Context) BindJSON(destination any) error {
 	if err := c.ShouldBindJSON(destination); err != nil {
 		c.Error(err)
 
-		writeErr := c.AbortWithStatusJSON(
+		c.AbortWithStatusJSON(
 			StatusBadRequest,
 			H{"error": "Invalid JSON payload"},
 		)
-
-		if writeErr != nil {
-			return errors.Join(err, writeErr)
-		}
-
 		return err
 	}
 

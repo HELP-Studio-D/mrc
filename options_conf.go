@@ -1,7 +1,9 @@
 package mrc
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"time"
 )
 
@@ -24,6 +26,23 @@ func WithBindIP(ip string) Option {
 func WithPort(port uint16) Option {
 	return func(cfg *Config) error {
 		cfg.Server.Port = port
+		return nil
+	}
+}
+
+func WithSystemNotifications(enabled bool) Option {
+	return func(cfg *Config) error {
+		cfg.SystemNotifications = enabled
+		return nil
+	}
+}
+
+func WithSystemOutput(output io.Writer) Option {
+	return func(cfg *Config) error {
+		if output == nil {
+			return errors.New("mrc: nil system notification output")
+		}
+		cfg.SystemOutput = output
 		return nil
 	}
 }
@@ -100,6 +119,28 @@ func WithShutdownGrace(newGrace time.Duration) Option {
 func WithRequestTimeout(newTimeout time.Duration) Option {
 	return func(cfg *Config) error {
 		cfg.Server.RequestTimeout = newTimeout
+		return nil
+	}
+}
+
+// WithWriteTimeout sets the maximum time allowed for writing a response.
+func WithWriteTimeout(timeout time.Duration) Option {
+	return func(cfg *Config) error {
+		if timeout < 0 {
+			return fmt.Errorf("mrc: write timeout cannot be negative")
+		}
+		cfg.Server.WriteTimeout = timeout
+		return nil
+	}
+}
+
+// WithSocketBackoff sets the delay before retrying a failed socket operation.
+func WithSocketBackoff(backoff time.Duration) Option {
+	return func(cfg *Config) error {
+		if backoff < 0 {
+			return fmt.Errorf("mrc: socket backoff cannot be negative")
+		}
+		cfg.Server.SocketBackoff = backoff
 		return nil
 	}
 }

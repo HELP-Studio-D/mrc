@@ -2,13 +2,14 @@ package middleware
 
 import (
 	"fmt"
-	"github.com/HELP-Studio-D/mrc"
 	"io"
 	"log"
 	"os"
 	"strings"
 	"sync/atomic"
 	"time"
+
+	core "github.com/HELP-Studio-D/mrc/internal/core"
 )
 
 // consoleColorModeValue defines how console colors are handled.
@@ -58,7 +59,7 @@ type LogConf struct {
 }
 
 // Skipper defines a function that determines whether a request should be skipped.
-type Skipper func(ctx *mrc.Context) bool
+type Skipper func(ctx *core.Context) bool
 
 // LogFormatter defines the signature of a custom log formatter.
 type LogFormatter func(params LogFormatterParams) string
@@ -66,7 +67,7 @@ type LogFormatter func(params LogFormatterParams) string
 // LogFormatterParams contains all information passed to a log formatter.
 type LogFormatterParams struct {
 	// Request contains the incoming request.
-	Request *mrc.Request
+	Request *core.Request
 
 	// TimeStamp is the time when request processing finished.
 	TimeStamp time.Time
@@ -95,17 +96,17 @@ type LogFormatterParams struct {
 
 // validStatusCodes contains all known mrc response status codes.
 var validStatusCodes = map[int]struct{}{
-	int(mrc.StatusShutdown):         {},
-	int(mrc.StatusOK):               {},
-	int(mrc.StatusBadRequest):       {},
-	int(mrc.StatusForbidden):        {},
-	int(mrc.StatusNotFound):         {},
-	int(mrc.StatusConflict):         {},
-	int(mrc.StatusInternalError):    {},
-	int(mrc.StatusMessage):          {},
-	int(mrc.StatusChannelConnected): {},
-	int(mrc.StatusTimeout):          {},
-	int(mrc.StatusUnauthorized):     {},
+	int(core.StatusShutdown):         {},
+	int(core.StatusOK):               {},
+	int(core.StatusBadRequest):       {},
+	int(core.StatusForbidden):        {},
+	int(core.StatusNotFound):         {},
+	int(core.StatusConflict):         {},
+	int(core.StatusInternalError):    {},
+	int(core.StatusMessage):          {},
+	int(core.StatusChannelConnected): {},
+	int(core.StatusTimeout):          {},
+	int(core.StatusUnauthorized):     {},
 }
 
 // StatusCodeColor returns the ANSI color associated with an mrc status.
@@ -117,13 +118,13 @@ func (p *LogFormatterParams) StatusCodeColor() string {
 	}
 
 	switch code {
-	case int(mrc.StatusOK), int(mrc.StatusChannelConnected):
+	case int(core.StatusOK), int(core.StatusChannelConnected):
 		return green
-	case int(mrc.StatusMessage):
+	case int(core.StatusMessage):
 		return cyan
-	case int(mrc.StatusTimeout):
+	case int(core.StatusTimeout):
 		return yellow
-	case int(mrc.StatusShutdown):
+	case int(core.StatusShutdown):
 		return magenta
 	default:
 		return red
@@ -168,27 +169,27 @@ func (p *LogFormatterParams) IsOutputColor() bool {
 // statusName returns a readable name for an mrc status code.
 func statusName(code int) string {
 	switch code {
-	case int(mrc.StatusOK):
+	case int(core.StatusOK):
 		return "OK"
-	case int(mrc.StatusBadRequest):
+	case int(core.StatusBadRequest):
 		return "BAD_REQUEST"
-	case int(mrc.StatusUnauthorized):
+	case int(core.StatusUnauthorized):
 		return "UNAUTHORIZED"
-	case int(mrc.StatusForbidden):
+	case int(core.StatusForbidden):
 		return "FORBIDDEN"
-	case int(mrc.StatusNotFound):
+	case int(core.StatusNotFound):
 		return "NOT_FOUND"
-	case int(mrc.StatusConflict):
+	case int(core.StatusConflict):
 		return "CONFLICT"
-	case int(mrc.StatusInternalError):
+	case int(core.StatusInternalError):
 		return "INTERNAL_ERROR"
-	case int(mrc.StatusMessage):
+	case int(core.StatusMessage):
 		return "MESSAGE"
-	case int(mrc.StatusChannelConnected):
+	case int(core.StatusChannelConnected):
 		return "CHANNEL_CONNECTED"
-	case int(mrc.StatusTimeout):
+	case int(core.StatusTimeout):
 		return "TIMEOUT"
-	case int(mrc.StatusShutdown):
+	case int(core.StatusShutdown):
 		return "SHUTDOWN"
 	default:
 		return "UNKNOWN"
@@ -285,12 +286,12 @@ func ForceConsoleColor() {
 }
 
 // Logger creates a Logger middleware with default configuration.
-func Logger() mrc.HandlerFunc {
+func Logger() core.HandlerFunc {
 	return LoggerWithConfig(LogConf{})
 }
 
 // LoggerWithFormatter creates a Logger middleware with a custom formatter.
-func LoggerWithFormatter(formatter LogFormatter) mrc.HandlerFunc {
+func LoggerWithFormatter(formatter LogFormatter) core.HandlerFunc {
 	return LoggerWithConfig(LogConf{
 		Formatter: formatter,
 	})
@@ -298,7 +299,7 @@ func LoggerWithFormatter(formatter LogFormatter) mrc.HandlerFunc {
 
 // LoggerWithWriter creates a Logger middleware with a custom output writer.
 // The optional route names specify which routes should not be logged.
-func LoggerWithWriter(out io.Writer, notLogged ...string) mrc.HandlerFunc {
+func LoggerWithWriter(out io.Writer, notLogged ...string) core.HandlerFunc {
 	return LoggerWithConfig(LogConf{
 		Output:     out,
 		SkipRoutes: notLogged,
@@ -306,7 +307,7 @@ func LoggerWithWriter(out io.Writer, notLogged ...string) mrc.HandlerFunc {
 }
 
 // LoggerWithConfig creates a Logger middleware with the provided configuration.
-func LoggerWithConfig(conf LogConf) mrc.HandlerFunc {
+func LoggerWithConfig(conf LogConf) core.HandlerFunc {
 	formatter := conf.Formatter
 	if formatter == nil {
 		formatter = defaultLogFormatter
@@ -334,7 +335,7 @@ func LoggerWithConfig(conf LogConf) mrc.HandlerFunc {
 		}
 	}
 
-	return func(c *mrc.Context) {
+	return func(c *core.Context) {
 		// Start measuring request processing time.
 		start := time.Now()
 

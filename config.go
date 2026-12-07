@@ -1,6 +1,7 @@
 package mrc
 
 import (
+	"io"
 	"time"
 
 	cabi "github.com/Edestuss0/MMA/go"
@@ -9,6 +10,9 @@ import (
 type Config struct {
 	Server ServerConfig
 	TLS    *TLSConfig
+
+	SystemNotifications bool
+	SystemOutput        io.Writer
 }
 
 // General server config
@@ -22,6 +26,8 @@ type ServerConfig struct {
 	DrainTimeout   time.Duration
 	ShutdownGrace  time.Duration
 	RequestTimeout time.Duration
+	WriteTimeout   time.Duration
+	SocketBackoff  time.Duration
 }
 
 // Codec-config
@@ -47,15 +53,15 @@ type BigBytesConfig struct {
 }
 
 func DefaultConfig() (Config, error) {
-    server, err := DefaultServerConfig()
-    if err != nil {
-        return Config{}, err
-    }
+	server, err := DefaultServerConfig()
+	if err != nil {
+		return Config{}, err
+	}
 
-    return Config{
-        Server: server,
-        TLS:    nil,
-    }, nil
+	return Config{
+		Server: server,
+		TLS:    nil,
+	}, nil
 }
 
 func DefaultServerConfig() (ServerConfig, error) {
@@ -73,6 +79,8 @@ func DefaultServerConfig() (ServerConfig, error) {
 		DrainTimeout:   output.DrainTimeout,
 		ShutdownGrace:  output.ShutdownGrace,
 		RequestTimeout: output.RequestTimeout,
+		WriteTimeout:   output.WriteTimeout,
+		SocketBackoff:  output.SocketBackoff,
 		Framer: FramerConfig{
 			MaxMessageLength: output.Framer.MaxMessageLength,
 			OpcodePos:        output.Framer.OpcodePos,
@@ -104,6 +112,8 @@ func toCABIConfig(config ServerConfig) cabi.ServerConfig {
 		DrainTimeout:   config.DrainTimeout,
 		ShutdownGrace:  config.ShutdownGrace,
 		RequestTimeout: config.RequestTimeout,
+		WriteTimeout:   config.WriteTimeout,
+		SocketBackoff:  config.SocketBackoff,
 
 		Framer: cabi.FramerConfig{
 			MaxMessageLength: config.Framer.MaxMessageLength,

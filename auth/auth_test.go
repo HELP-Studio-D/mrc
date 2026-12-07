@@ -1,4 +1,4 @@
-package mrc
+package auth
 
 import (
 	"errors"
@@ -80,49 +80,6 @@ func TestNewAuthManagerDefaultBcryptCost(t *testing.T) {
 			"expected bcrypt cost %d, got %d",
 			bcrypt.DefaultCost,
 			manager.bcryptCost,
-		)
-	}
-}
-
-func TestConfigureAuth(t *testing.T) {
-	engine := &Engine{}
-
-	err := engine.ConfigureAuth(testAuthConfig())
-	if err != nil {
-		t.Fatalf("ConfigureAuth() error = %v", err)
-	}
-
-	if engine.Auth == nil {
-		t.Fatal("engine.Auth is nil")
-	}
-}
-
-func TestConfigureAuthRejectsStartedEngine(t *testing.T) {
-	engine := &Engine{
-		started: true,
-	}
-
-	err := engine.ConfigureAuth(testAuthConfig())
-
-	if !errors.Is(err, ErrServerStarted) {
-		t.Fatalf(
-			"expected ErrServerStarted, got %v",
-			err,
-		)
-	}
-}
-
-func TestConfigureAuthRejectsClosedEngine(t *testing.T) {
-	engine := &Engine{
-		closed: true,
-	}
-
-	err := engine.ConfigureAuth(testAuthConfig())
-
-	if !errors.Is(err, ErrEngineClosed) {
-		t.Fatalf(
-			"expected ErrEngineClosed, got %v",
-			err,
 		)
 	}
 }

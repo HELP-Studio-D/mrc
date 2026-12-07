@@ -1,16 +1,17 @@
-package mrc
+package core
 
 import (
 	"context"
 	"errors"
 	"sync"
 
-	"github.com/Edestuss0/MMA/go"
+	cabi "github.com/Edestuss0/MMA/go"
 )
 
 type Status = cabi.ResponseOpcode
 
 type HandlerFunc func(*Context)
+type HandlersChain []HandlerFunc
 type H map[string]any
 
 var (
@@ -19,10 +20,10 @@ var (
 	ErrResponseUnavailable = errors.New("mrc: response is unavailable")
 )
 
-type responseWriter interface {
-	SetStatus(Status) error
-	SetPayload([]byte) error
-	AddOption(key, value string) error
+type ResponseWriter interface {
+	SetStatus(Status)
+	SetPayload([]byte)
+	AddOption(key, value string)
 }
 
 type Context struct {
@@ -30,7 +31,7 @@ type Context struct {
 	Request *Request
 
 	// Internal response builder
-	response responseWriter
+	response ResponseWriter
 
 	// Middlewares & Handlers
 	handlers []HandlerFunc
@@ -58,7 +59,7 @@ type Context struct {
 	mu sync.RWMutex
 }
 
-func NewContext(request *Request, response responseWriter, handlers []HandlerFunc) *Context {
+func NewContext(request *Request, response ResponseWriter, handlers []HandlerFunc) *Context {
 	return &Context{
 		Request:         request,
 		response:        response,
@@ -102,12 +103,25 @@ func (c *Context) IsAborted() bool {
 
 // Context returns the request's standard context.Context
 func (c *Context) Context() context.Context {
+	if c == nil || c.Request == nil {
+		return context.Background()
+	}
 	return c.Request.Context()
+}
+
+// Active reports whether the context can still be used.
+func (c *Context) Active() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.active
 }
 
 // Set stores data within the current request.
 func (c *Context) Set(key string, value any) {
-	if c == nil || !c.active {
+	if c == nil {
 		return
 	}
 
@@ -212,7 +226,6 @@ func (c *Context) GetFloat64(key string) float64 {
 	return valueF64
 }
 
-
 // MustGet retrieves data or panics.
 func (c *Context) MustGet(key string) any {
 	value, exists := c.Get(key)
@@ -225,7 +238,7 @@ func (c *Context) MustGet(key string) any {
 
 // Delete removes data from the current request.
 func (c *Context) Delete(key string) {
-	if c == nil || !c.active {
+	if c == nil {
 		return
 	}
 
@@ -272,7 +285,15 @@ func (c *Context) ResponseSize() int {
 	return c.responseSize
 }
 
-func (c *Context) expire() {
+// Err returns the first error produced while writing the response.
+func (c *Context) Err() error {
+	if c == nil {
+		return ErrContextExpired
+	}
+	return c.writeErr
+}
+
+func (c *Context) Expire() {
 	if c == nil {
 		return
 	}
@@ -284,4 +305,7 @@ func (c *Context) expire() {
 	c.response = nil
 	c.handlers = nil
 	c.keys = nil
+	c.errors = nil
+	c.responseOptions = nil
+	c.Request = nil
 }

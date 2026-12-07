@@ -1,4 +1,4 @@
-package mrc
+package claims
 
 import "testing"
 
@@ -112,49 +112,4 @@ func TestClaimsCustomData(t *testing.T) {
 	if _, exists := claims.Value("missing"); exists {
 		t.Fatal("unexpected missing value")
 	}
-}
-
-func TestContextClaims(t *testing.T) {
-	ctx := NewContext(nil, nil, nil)
-
-	claims := NewClaims("user-123")
-	claims.AddRole("admin")
-
-	ctx.SetClaims(claims)
-
-	got, exists := ctx.Claims()
-
-	if !exists {
-		t.Fatal("expected claims to exist")
-	}
-
-	if got.Subject != claims.Subject {
-		t.Fatalf(
-			"expected subject %s, got %s",
-			claims.Subject,
-			got.Subject,
-		)
-	}
-
-	if !got.HasRole("admin") {
-		t.Fatal("expected admin role")
-	}
-
-	ctx.ClearClaims()
-
-	if _, exists := ctx.Claims(); exists {
-		t.Fatal("claims should have been cleared")
-	}
-}
-
-func TestContextMustClaimsPanics(t *testing.T) {
-	ctx := NewContext(nil, nil, nil)
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("expected panic")
-		}
-	}()
-
-	ctx.MustClaims()
 }

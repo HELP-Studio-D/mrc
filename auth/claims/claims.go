@@ -1,4 +1,4 @@
-package mrc
+package claims
 
 import "errors"
 
@@ -176,7 +176,7 @@ func (c *Claims) GetString(key string) string {
 	}
 
 	value, _ := rawValue.(string)
-    return value
+	return value
 }
 
 func (c *Claims) GetInt(key string) int {
@@ -186,7 +186,7 @@ func (c *Claims) GetInt(key string) int {
 	}
 
 	value, _ := rawValue.(int)
-    return value
+	return value
 }
 
 func (c *Claims) GetBool(key string) bool {
@@ -196,7 +196,7 @@ func (c *Claims) GetBool(key string) bool {
 	}
 
 	value, _ := rawValue.(bool)
-    return value
+	return value
 }
 
 func (c *Claims) GetFloat32(key string) float32 {
@@ -206,7 +206,7 @@ func (c *Claims) GetFloat32(key string) float32 {
 	}
 
 	value, _ := rawValue.(float32)
-    return value
+	return value
 }
 
 func (c *Claims) GetFloat64(key string) float64 {
@@ -216,41 +216,5 @@ func (c *Claims) GetFloat64(key string) float64 {
 	}
 
 	value, _ := rawValue.(float64)
-    return value
-}
-
-// SetClaims stores authenticated claims in Context.
-func (c *Context) SetClaims(claims *Claims) {
-	if claims == nil {
-		c.Delete(contextClaimsKey)
-		return
-	}
-
-	c.Set(contextClaimsKey, claims)
-}
-
-// Claims retrieves authenticated claims.
-func (c *Context) Claims() (*Claims, bool) {
-	value, exists := c.Get(contextClaimsKey)
-	if !exists {
-		return nil, false
-	}
-
-	claims, ok := value.(*Claims)
-	return claims, ok && claims != nil
-}
-
-// MustClaims retrieves claims or panics.
-func (c *Context) MustClaims() *Claims {
-	claims, exists := c.Claims()
-	if !exists {
-		panic(ErrClaimsNotFound)
-	}
-
-	return claims
-}
-
-// ClearClaims removes authenticated claims.
-func (c *Context) ClearClaims() {
-	c.Delete(contextClaimsKey)
+	return value
 }

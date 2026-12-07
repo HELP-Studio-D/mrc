@@ -1,4 +1,4 @@
-package mrc
+package auth
 
 import (
 	"errors"
@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HELP-Studio-D/mrc/auth/claims"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -20,7 +21,7 @@ type jwtClaims struct {
 
 // GenerateToken generates a signed JWT.
 func (a *AuthManager) GenerateToken(
-	claims *Claims,
+	claims *claims.Claims,
 ) (string, error) {
 	if a == nil {
 		return "", ErrAuthNotConfigured
@@ -62,7 +63,7 @@ func (a *AuthManager) GenerateToken(
 // ParseToken validates a JWT and returns its claims.
 func (a *AuthManager) ParseToken(
 	tokenString string,
-) (*Claims, error) {
+) (*claims.Claims, error) {
 	if a == nil {
 		return nil, ErrAuthNotConfigured
 	}
@@ -134,7 +135,7 @@ func (a *AuthManager) ParseToken(
 		return nil, ErrInvalidClaims
 	}
 
-	return &Claims{
+	return &claims.Claims{
 		Subject:     payload.Subject,
 		Roles:       payload.Roles,
 		Permissions: payload.Permissions,

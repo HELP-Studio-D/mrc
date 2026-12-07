@@ -5,33 +5,34 @@ package middleware
 
 import (
 	"fmt"
-	"github.com/HELP-Studio-D/mrc"
 	"io"
 	"log"
 	"os"
 	"runtime/debug"
 	"time"
+
+	core "github.com/HELP-Studio-D/mrc/internal/core"
 )
 
 // RecoveryFunc defines a custom panic recovery handler.
-type RecoveryFunc func(c *mrc.Context, recovered any)
+type RecoveryFunc func(c *core.Context, recovered any)
 
 // DefaultErrorWriter is the default destination for recovery logs.
 var DefaultErrorWriter io.Writer = os.Stderr
 
 // Recovery returns a middleware that recovers from panics
 // and sets an internal server error status.
-func Recovery() mrc.HandlerFunc {
+func Recovery() core.HandlerFunc {
 	return RecoveryWithWriter(DefaultErrorWriter)
 }
 
 // CustomRecovery returns a middleware with a custom recovery handler.
-func CustomRecovery(handle RecoveryFunc) mrc.HandlerFunc {
+func CustomRecovery(handle RecoveryFunc) core.HandlerFunc {
 	return CustomRecoveryWithWriter(DefaultErrorWriter, handle)
 }
 
 // RecoveryWithWriter returns a recovery middleware with a custom log writer.
-func RecoveryWithWriter(out io.Writer) mrc.HandlerFunc {
+func RecoveryWithWriter(out io.Writer) core.HandlerFunc {
 	return CustomRecoveryWithWriter(out, defaultHandleRecovery)
 }
 
@@ -40,7 +41,7 @@ func RecoveryWithWriter(out io.Writer) mrc.HandlerFunc {
 func CustomRecoveryWithWriter(
 	out io.Writer,
 	handle RecoveryFunc,
-) mrc.HandlerFunc {
+) core.HandlerFunc {
 	if handle == nil {
 		handle = defaultHandleRecovery
 	}
@@ -52,7 +53,7 @@ func CustomRecoveryWithWriter(
 		logger = log.New(out, "", log.LstdFlags)
 	}
 
-	return func(c *mrc.Context) {
+	return func(c *core.Context) {
 		// Recover must be called inside a deferred function.
 		defer func() {
 			recovered := recover()
@@ -93,16 +94,7 @@ func CustomRecoveryWithWriter(
 			// Ensure that the request receives an internal error
 			// response when the custom handler did not write one.
 			if !c.Written() {
-				if err := c.AbortWithStatus(mrc.StatusInternalError); err != nil {
-					c.Error(err)
-
-					if logger != nil {
-						logger.Printf(
-							"[Recovery] failed to write internal error response: %v",
-							err,
-						)
-					}
-				}
+				c.AbortWithStatus(core.StatusInternalError)
 			}
 		}()
 
@@ -112,23 +104,16 @@ func CustomRecoveryWithWriter(
 }
 
 // defaultHandleRecovery sets the default MMA internal error status.
-func defaultHandleRecovery(c *mrc.Context, recovered any) {
+func defaultHandleRecovery(c *core.Context, recovered any) {
 	if c.Written() {
 		return
 	}
 
-	if err := c.AbortWithStatus(mrc.StatusInternalError); err != nil {
-		c.Error(err)
-	}
+	c.AbortWithStatus(core.StatusInternalError)
 }
 
 // callRecoveryHandler protects the recovery handler itself from panics.
-func callRecoveryHandler(
-	c *mrc.Context,
-	handle RecoveryFunc,
-	recovered any,
-	logger *log.Logger,
-) {
+func callRecoveryHandler(c *core.Context, handle RecoveryFunc, recovered any, logger *log.Logger) {
 	defer func() {
 		if recoveryPanic := recover(); recoveryPanic != nil {
 			err := panicToError(recoveryPanic)
@@ -158,7 +143,7 @@ func panicToError(value any) error {
 }
 
 // requestRoute returns the route associated with the current request.
-func requestRoute(c *mrc.Context) string {
+func requestRoute(c *core.Context) string {
 	if c == nil || c.Request == nil {
 		return "<unknown>"
 	}
@@ -167,7 +152,7 @@ func requestRoute(c *mrc.Context) string {
 }
 
 // requestID returns the ID of the current request.
-func requestID(c *mrc.Context) uint32 {
+func requestID(c *core.Context) uint32 {
 	if c == nil || c.Request == nil {
 		return 0
 	}
@@ -176,7 +161,7 @@ func requestID(c *mrc.Context) uint32 {
 }
 
 // requestOpcode returns the opcode of the current request.
-func requestOpcode(c *mrc.Context) uint8 {
+func requestOpcode(c *core.Context) uint8 {
 	if c == nil || c.Request == nil {
 		return 0
 	}

@@ -1,4 +1,4 @@
-package mrc
+package auth
 
 import (
 	"errors"
