@@ -1,6 +1,7 @@
 package mrc
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -16,8 +17,36 @@ func testEngineAuthConfig() AuthConfig {
 	}
 }
 
+func assertPanicsWithError(t *testing.T, fn func(), expected error) {
+	t.Helper()
+
+	var recovered any
+
+	func() {
+		defer func() {
+			recovered = recover()
+		}()
+
+		fn()
+	}()
+
+	if recovered == nil {
+		t.Fatal("expected panic, but no panic occurred")
+	}
+
+	err, ok := recovered.(error)
+	if !ok {
+		t.Fatalf("expected error panic, got %T: %v", recovered, recovered)
+	}
+
+	if !errors.Is(err, expected) {
+		t.Fatalf("expected panic with %v, got %v", expected, err)
+	}
+}
+
 func TestConfigureAuth(t *testing.T) {
-	engine := &Engine{done: make(chan struct{})}
+	engine := &Engine{}
+
 	engine.ConfigureAuth(testEngineAuthConfig())
 
 	if engine.Auth == nil {
@@ -26,18 +55,40 @@ func TestConfigureAuth(t *testing.T) {
 }
 
 func TestConfigureAuthRejectsStartedEngine(t *testing.T) {
-	engine := &Engine{started: true, done: make(chan struct{})}
-	engine.ConfigureAuth(testEngineAuthConfig())
+	engine := &Engine{started: true}
+
+	assertPanicsWithError(t, func() {
+		engine.ConfigureAuth(testEngineAuthConfig())
+	}, ErrServerStarted)
+
+	if engine.Auth != nil {
+		t.Fatal("engine.Auth must remain nil")
+	}
 }
 
 func TestConfigureAuthRejectsClosedEngine(t *testing.T) {
-	engine := &Engine{closed: true, done: make(chan struct{})}
-	engine.ConfigureAuth(testEngineAuthConfig())
+	engine := &Engine{closed: true}
+
+	assertPanicsWithError(t, func() {
+		engine.ConfigureAuth(testEngineAuthConfig())
+	}, ErrEngineClosed)
+
+	if engine.Auth != nil {
+		t.Fatal("engine.Auth must remain nil")
+	}
 }
 
 func TestConfigureAuthRejectsInvalidConfig(t *testing.T) {
-	engine := &Engine{done: make(chan struct{})}
+	engine := &Engine{}
+
 	cfg := testEngineAuthConfig()
 	cfg.Password.BcryptCost = bcrypt.MaxCost + 1
-	engine.ConfigureAuth(cfg)
+
+	assertPanicsWithError(t, func() {
+		engine.ConfigureAuth(cfg)
+	}, ErrInvalidAuthConfig)
+
+	if engine.Auth != nil {
+		t.Fatal("engine.Auth must remain nil")
+	}
 }

@@ -1,0 +1,11 @@
+#!/bin/sh
+
+echo "Running Go tests..."
+
+if ! go test ./...; then
+    echo ""
+    echo "Commit aborted: tests failed."
+    exit 1
+fi
+
+echo "All tests passed."
