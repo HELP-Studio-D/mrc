@@ -121,6 +121,20 @@ func newEngine(cfg Config) (*Engine, error) {
 	return engine, nil
 }
 
+func Default() *Engine {
+	cfg, err := DefaultConfig()
+	if err != nil {
+		panic(err)
+	}
+
+	cfg.Server.Port = 8080
+	cfg.Server.BindIP = "127.0.0.1"
+
+	engine, err := newEngine(cfg)
+	
+	return engine
+}
+
 func (e *Engine) configureAuth(cfg auth.AuthConfig) error {
 	if e == nil {
 		return auth.ErrAuthNotConfigured

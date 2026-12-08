@@ -61,6 +61,7 @@ func DefaultConfig() (Config, error) {
 	return Config{
 		Server: server,
 		TLS:    nil,
+		SystemNotifications: true,
 	}, nil
 }
 

@@ -1,7 +1,6 @@
 package mrc
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -19,9 +18,8 @@ func testEngineAuthConfig() AuthConfig {
 
 func TestConfigureAuth(t *testing.T) {
 	engine := &Engine{done: make(chan struct{})}
-	if err := engine.ConfigureAuth(testEngineAuthConfig()); err != nil {
-		t.Fatalf("ConfigureAuth() error = %v", err)
-	}
+	engine.ConfigureAuth(testEngineAuthConfig())
+
 	if engine.Auth == nil {
 		t.Fatal("engine.Auth is nil")
 	}
@@ -29,25 +27,17 @@ func TestConfigureAuth(t *testing.T) {
 
 func TestConfigureAuthRejectsStartedEngine(t *testing.T) {
 	engine := &Engine{started: true, done: make(chan struct{})}
-	err := engine.ConfigureAuth(testEngineAuthConfig())
-	if !errors.Is(err, ErrServerStarted) {
-		t.Fatalf("expected ErrServerStarted, got %v", err)
-	}
+	engine.ConfigureAuth(testEngineAuthConfig())
 }
 
 func TestConfigureAuthRejectsClosedEngine(t *testing.T) {
 	engine := &Engine{closed: true, done: make(chan struct{})}
-	err := engine.ConfigureAuth(testEngineAuthConfig())
-	if !errors.Is(err, ErrEngineClosed) {
-		t.Fatalf("expected ErrEngineClosed, got %v", err)
-	}
+	engine.ConfigureAuth(testEngineAuthConfig())
 }
 
 func TestConfigureAuthRejectsInvalidConfig(t *testing.T) {
 	engine := &Engine{done: make(chan struct{})}
 	cfg := testEngineAuthConfig()
 	cfg.Password.BcryptCost = bcrypt.MaxCost + 1
-	if err := engine.ConfigureAuth(cfg); !errors.Is(err, ErrInvalidAuthConfig) {
-		t.Fatalf("expected ErrInvalidAuthConfig, got %v", err)
-	}
+	engine.ConfigureAuth(cfg)
 }

@@ -20,34 +20,37 @@ func (e *Engine) Run(ctx context.Context) error {
 }
 
 // Close stops the server and releases its native resources.
-func (e *Engine) Close() error {
-	return e.close()
+func (e *Engine) Close() {
+	if err := e.close(); err != nil {
+		e.systemNotify("ERROR", err.Error())
+	}
 }
 
 // ConfigureAuth configures authentication before the Engine starts.
-func (e *Engine) ConfigureAuth(cfg AuthConfig) error {
-	return e.configureAuth(cfg)
+func (e *Engine) ConfigureAuth(cfg AuthConfig) {
+	if err := e.configureAuth(cfg); err != nil {
+		panic(err)
+	}
 }
 
 // ChangeConfig updates the running server configuration.
-func (e *Engine) ChangeConfig(config ServerConfig) error {
+func (e *Engine) ChangeConfig(config ServerConfig) {
 	if e == nil || e.server == nil {
-		return ErrServerNotInitialized
+		e.systemNotify("ERROR", ErrServerNotInitialized.Error())
 	}
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed || e.closing {
-		return ErrEngineClosed
+		e.systemNotify("ERROR", ErrEngineClosed.Error())
 	}
 	if !e.started {
-		return ErrServerNotStarted
+		e.systemNotify("ERROR", ErrServerNotStarted.Error())
 	}
 	if err := e.server.ChangeConfig(toCABIConfig(config)); err != nil {
-		return err
+		e.systemNotify("ERROR", err.Error())
 	}
 	e.ServerConfig = config
-	return nil
 }
 
 // BoundPort reports the port selected by the OS after the server starts.
@@ -61,25 +64,29 @@ func (e *Engine) BoundPort() (int, error) {
 // Handle registers a high-level route with the router and its middleware chain.
 func (e *Engine) Handle(route string, handlers ...HandlerFunc) {
 	if e == nil || e.router == nil {
-		panic(ErrServerNotInitialized)
+		e.systemNotify("ERROR", ErrServerNotInitialized.Error())
 	}
 
-	e.router.Handle(route, handlers...)
+	if err := e.router.Handle(route, handlers...); err != nil {
+		e.systemNotify("ERROR", err.Error())
+	}
 }
 
 // HandleChannel registers a high-level channel handler.
 func (e *Engine) HandleChannel(route string, handler ChannelHandlerFunc) {
 	if e == nil || e.router == nil {
-		panic(ErrServerNotInitialized)
+		e.systemNotify("ERROR", ErrServerNotInitialized.Error())
 	}
 	
-	e.router.HandleChannel(route, handler)
+	if err := e.router.HandleChannel(route, handler); err != nil {
+		e.systemNotify("ERROR", err.Error())
+	}
 }
 
 // Group creates a route group with its own prefix and middleware chain.
 func (e *Engine) Group(prefix string, handlers ...HandlerFunc) *RouterGroup {
 	if e == nil || e.router == nil {
-		return nil
+		e.systemNotify("ERROR", ErrServerNotInitialized.Error())
 	}
 	return e.router.Group(prefix, handlers...)
 }
@@ -91,10 +98,14 @@ func (e *Engine) Use(handlers ...HandlerFunc) {
 
 // SendToChannel sends a message to one connection. Connection ID 0 broadcasts.
 func (e *Engine) SendToChannel(connectionID uint32, message ChannelMessage) {
-	e.sendToChannel(connectionID, message)
+	if err := e.sendToChannel(connectionID, message); err != nil {
+		e.systemNotify("ERROR", err.Error())
+	}
 }
 
 // Broadcast sends a message to every connected channel.
 func (e *Engine) Broadcast(message ChannelMessage) {
-	e.broadcast(message)
+	if err := e.broadcast(message); err != nil {
+		e.systemNotify("ERROR", err.Error())
+	}
 }

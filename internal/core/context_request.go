@@ -2,9 +2,9 @@ package core
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-
+	
+	"github.com/goccy/go-json"
 	cabi "github.com/Edestuss0/MMA/go"
 )
 
@@ -88,16 +88,14 @@ func (c *Context) ShouldBindJSON(destination any) error {
 
 // BindJSON decodes JSON and automatically responds with BadRequest
 // if the payload is invalid
-func (c *Context) BindJSON(destination any) error {
-	if err := c.ShouldBindJSON(destination); err != nil {
-		c.Error(err)
-
-		c.AbortWithStatusJSON(
-			StatusBadRequest,
-			H{"error": "Invalid JSON payload"},
-		)
-		return err
+func BindJSON[T any](c *Context, destination *T) error {
+	if c.Request == nil {
+		return errors.New("mrc: request is unavailable")
 	}
 
-	return nil
+	if len(c.Request.Payload) == 0 {
+		return ErrEmptyPayload
+	}
+
+	return json.UnmarshalOf(c.Request.Payload, destination)
 }

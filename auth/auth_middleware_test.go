@@ -1,7 +1,7 @@
 package auth
 
 import (
-	"encoding/json"
+	"github.com/goccy/go-json"
 	"errors"
 	"testing"
 
@@ -16,12 +16,10 @@ type authTestWriter struct {
 
 func (w *authTestWriter) SetStatus(status core.Status) {
 	w.status = status
-	return
 }
 
 func (w *authTestWriter) SetPayload(payload []byte) {
 	w.payload = append([]byte(nil), payload...)
-	return
 }
 
 func (w *authTestWriter) AddOption(key, value string) {
@@ -34,8 +32,6 @@ func (w *authTestWriter) AddOption(key, value string) {
 	}
 
 	w.options[key] = value
-
-	return
 }
 
 func TestExtractBearerToken(t *testing.T) {

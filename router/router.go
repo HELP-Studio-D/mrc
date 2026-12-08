@@ -56,8 +56,8 @@ func (r *Router) Use(handlers ...core.HandlerFunc) error {
 }
 
 // Handle registers a route with the current global middleware chain.
-func (r *Router) Handle(route string, handlers ...core.HandlerFunc) {
-	_ = r.handleWith(route, nil, handlers...)
+func (r *Router) Handle(route string, handlers ...core.HandlerFunc) error {
+	return r.handleWith(route, nil, handlers...)
 }
 
 func (r *Router) handleWith(route string, groupMiddleware core.HandlersChain, handlers ...core.HandlerFunc) error {
@@ -103,8 +103,8 @@ func (r *Router) handleWith(route string, groupMiddleware core.HandlersChain, ha
 	return nil
 }
 
-func (r *Router) HandleChannel(route string, handler core.ChannelHandlerFunc) {
-	_ = r.handleChannelWithError(route, handler)
+func (r *Router) HandleChannel(route string, handler core.ChannelHandlerFunc) error {
+	return r.handleChannelWithError(route, handler)
 }
 
 // HandleChannel registers a high-level channel handler.

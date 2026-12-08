@@ -8,32 +8,32 @@
 
 </div>
 
-> **Статус:** pre-release. MRC использует нативный сервер MMA через C ABI. Публичный API MRC и интерфейс C ABI находятся в активной разработке.
 
 MRC предоставляет Go API для создания сервера, регистрации маршрутов и обработчиков, организации middleware-цепочек, работы с запросами и ответами, двусторонних Channel-соединений и базовой авторизации на JWT и bcrypt.
 
 В основе MRC лежат четыре основных объекта: `Engine`, `Context`, `Request` и `AuthManager`. Низкоуровневая обработка TCP-соединений, кадров протокола и сетевого ввода-вывода выполняется движком MMA. MRC преобразует его callbacks в более удобные Go-обработчики.
 
-MRC работает поверх собственного бинарного протокола MMA, а не поверх HTTP. Маршрут — строковый идентификатор команды протокола; `Options` — метаданные кадра; `Payload` — байтовое тело сообщения. HTTP-методы, URL-параметры и HTTP-заголовки в API MRC не реализованы.
+MRC работает поверх собственного бинарного протокола MMA. MMA не копирует HTTP и не пытается его заменить
 
 ## Содержание
 
 - [1. Обзор](#1-обзор)
-- [2. Установка и быстрый старт](#2-установка-и-быстрый-старт)
-- [3. Конфигурация сервера](#3-конфигурация-сервера)
-- [4. Engine и жизненный цикл](#4-engine-и-жизненный-цикл)
-- [5. Маршрутизация и группы](#5-маршрутизация-и-группы)
-- [6. Request и Context](#6-request-и-context)
-- [7. Разбор входных данных](#7-разбор-входных-данных)
-- [8. Формирование ответов](#8-формирование-ответов)
-- [9. Middleware](#9-middleware)
-- [10. Channel](#10-channel)
-- [11. Авторизация: JWT, Claims и bcrypt](#11-авторизация-jwt-claims-и-bcrypt)
-- [12. Ошибки и статусы](#12-ошибки-и-статусы)
-- [13. Ограничения и особенности реализации](#13-ограничения-и-особенности-реализации)
-- [14. Проверка и бенчмарки](#14-проверка-и-бенчмарки)
-- [15. Дополнительные типы и низкоуровневые API](#15-дополнительные-типы-и-низкоуровневые-api)
-- [16. Структура репозитория](#16-структура-репозитория)
+- [2. Краткое описание всех функций MRC](#2-краткое-описание-всех-функций-MRC)
+- [3. Установка и быстрый старт](#3-установка-и-быстрый-старт)
+- [4. Конфигурация сервера](#4-конфигурация-сервера)
+- [5. Engine и жизненный цикл](#5-engine-и-жизненный-цикл)
+- [6. Маршрутизация и группы](#6-маршрутизация-и-группы)
+- [7. Request и Context](#7-request-и-context)
+- [8. Разбор входных данных](#8-разбор-входных-данных)
+- [9. Формирование ответов](#9-формирование-ответов)
+- [10. Middleware](#10-middleware)
+- [11. Channel](#11-channel)
+- [12. Авторизация: JWT, Claims и bcrypt](#12-авторизация-jwt-claims-и-bcrypt)
+- [13. Ошибки и статусы](#13-ошибки-и-статусы)
+- [14. Ограничения и особенности реализации](#14-ограничения-и-особенности-реализации)
+- [15. Проверка](#15-проверка)
+- [16. Дополнительные типы и низкоуровневые API](#16-дополнительные-типы-и-низкоуровневые-api)
+- [17. Структура репозитория](#17-структура-репозитория)
 
 ---
 
@@ -47,46 +47,341 @@ MRC разделяет серверную логику на несколько �
 |---|---|
 | `Engine` | Конфигурация, жизненный цикл сервера, регистрация обработчиков, глобальные middleware и доступ к Auth |
 | `RouterGroup` | Префиксы маршрутов и групповые middleware |
-| `Context` | Управление цепочкой, хранение request-scoped данных, разбор JSON и формирование ответа |
-| `Request` | Opcode, версия, ID, маршрут, options, payload и `context.Context` запроса |
+| `Context` | Управление цепочкой, хранение request-scoped данных и формирование ответа |
+| `Request` | Opcode, версия, ID, маршрут, options, payload и context запроса |
 | `ChannelContext` | Доступ к Channel-соединению и отправка сообщений |
 | `AuthManager` | Выпуск и проверка JWT, хеширование и проверка паролей |
 | `middleware` | Готовые Logger и Recovery |
 | MMA C ABI | TCP-соединения, бинарный framing, исполнение callback и отправка ответов |
 
-### 1.2. Основные свойства
+---
 
-| Свойство | Реализация |
+## 2. Краткое описание публичного API MRC
+
+`e` — экземпляр `*mrc.Engine`, полученный при инициализации сервера.
+
+### 2.1. Инициализация и конфигурация
+
+| Функция | Описание |
 |---|---|
-| Язык API | Go |
-| Сетевой транспорт | TCP через MMA |
-| Формат сообщений | Бинарные кадры MMA с настраиваемым `FramerConfig` |
-| Режимы соединения | `Once` — запрос/ответ; `Channel` — постоянное соединение и push-сообщения |
-| Маршруты | Строковые имена, чувствительные к регистру |
-| Обработчик | `func(*mrc.Context)` |
-| Middleware | Глобальные, групповые и маршрутные обработчики |
-| JSON request decode | Стандартный `encoding/json` |
-| JSON response encode | `github.com/goccy/go-json` |
-| Авторизация | JWT HS256 и bcrypt |
-| SQL / ORM | В текущем исходном коде отсутствуют |
+| `mrc.Default()` | Создаёт Engine со стандартными параметрами MMA, переопределяя адрес прослушивания на 127.0.0.1 и порт на 8080. При ошибке получения конфигурации или создания Engine вызывает panic. |
+| `mrc.DefaultConfig()` | Получает стандартную конфигурацию сервера из MMA C ABI и возвращает `mrc.Config`. |
+| `mrc.DefaultServerConfig()` | Получает стандартную конфигурацию сервера из MMA C ABI и возвращает `mrc.ServerConfig`. |
+| `mrc.New(cfg)` | Создаёт High-level `Engine` на основе переданной конфигурации. При наличии TLS создаёт сервер с TLS. |
+| `mrc.NewWithOptions(options...)` | Получает стандартную конфигурацию, применяет переданные функциональные опции по порядку и создаёт `Engine`. |
 
-### 1.3. Пакеты
+### 2.2. Функциональные опции
 
-| Пакет | Содержимое |
+Опции имеют тип `mrc.Option` — функция `func(*mrc.Config) error`. Передаются в `mrc.NewWithOptions()`.
+
+| Функция | Описание |
 |---|---|
-| `github.com/HELP-Studio-D/mrc` | Фасад Engine, конфигурация, публичные aliases и High API |
-| `github.com/HELP-Studio-D/mrc/low` | Низкоуровневая обёртка MMA; через Engine доступна ограниченная поверхность `Engine.Low` |
-| `github.com/HELP-Studio-D/mrc/auth` | AuthManager, JWT, работа с паролями и auth middleware |
-| `github.com/HELP-Studio-D/mrc/auth/claims` | Claims и помощники для ролей/permissions |
-| `github.com/HELP-Studio-D/mrc/middleware` | Logger, Recovery и фасад `Engine.Middleware` |
-| `github.com/HELP-Studio-D/mrc/router` | Регистрация маршрутов и группы, используемые Engine |
-| `github.com/HELP-Studio-D/mrc/internal/core` | Внутренние общие типы Context, Request и handler contracts; приложение не импортирует этот пакет напрямую |
+| `mrc.WithBindIP(ip)` | Устанавливает IP-адрес, на котором сервер будет принимать подключения. |
+| `mrc.WithPort(port)` | Устанавливает TCP-порт сервера. |
+| `mrc.WithMaxInFlight(limit)` | Устанавливает максимальное количество одновременно обрабатываемых запросов. |
+| `mrc.WithMaxBatch(limit)` | Устанавливает максимальный размер пакета ответов перед отправкой. |
+| `mrc.WithMaxConnections(limit)` | Устанавливает максимальное количество подключений. |
+| `mrc.WithFramer(config)` | Задаёт конфигурацию бинарного формата кадров MMA. |
+| `mrc.WithDrainTimeout(duration)` | Устанавливает время ожидания отправки оставшихся данных при закрытии подключения. |
+| `mrc.WithShutdownGrace(duration)` | Устанавливает период ожидания активных задач при завершении сервера. |
+| `mrc.WithRequestTimeout(duration)` | Устанавливает тайм-аут обработки запроса. |
+| `mrc.WithWriteTimeout(duration)` | Устанавливает тайм-аут записи ответа. |
+| `mrc.WithSocketBackoff(duration)` | Устанавливает задержку перед повторной попыткой неудачной операции с сокетом. |
+| `mrc.WithSystemNotifications(enabled)` | Включает или отключает системные уведомления о запуске и состоянии Engine. |
+| `mrc.WithSystemOutput(writer)` | Устанавливает `io.Writer` для системных уведомлений. |
+| `mrc.WithTLS(certPath, keyPath)` | Задаёт пути к TLS-сертификату и приватному ключу. |
+| `mrc.WithTLSHandshakeTimeout(duration)` | Устанавливает тайм-аут TLS handshake. |
+
+### 2.3. Engine
+
+| Функция | Описание |
+|---|---|
+| `e.Run(ctx)` | Запускает Low-level сервер и блокирует выполнение до отмены `ctx` или вызова `e.Close()`. При отмене контекста инициирует закрытие сервера. |
+| `e.Close()` | Закрывает сервер и освобождает связанные нативные ресурсы. После успешного закрытия повторный вызов не выполняет повторное закрытие. |
+| `e.ConfigureAuth(cfg)` | Создаёт и устанавливает `AuthManager` в `e.Auth`. Вызывать до запуска Engine. |
+| `e.ChangeConfig(config)` | Передаёт новую конфигурацию работающему серверу. Обновляет `e.ServerConfig` после успешного изменения. |
+| `e.BoundPort()` | Возвращает фактический порт, на котором сервер начал принимать подключения. |
+| `e.Use(handlers...)` | Добавляет глобальные middleware для маршрутов, регистрируемых после вызова. |
+| `e.Handle(route, handlers...)` | Регистрирует обычный обработчик маршрута. К цепочке добавляются глобальные middleware, зарегистрированные до вызова. |
+| `e.HandleChannel(route, handler)` | Регистрирует обработчик Channel-маршрута. |
+| `e.Group(prefix, handlers...)` | Создаёт группу маршрутов с указанным префиксом и собственными middleware. |
+| `e.SendToChannel(connectionID, message)` | Отправляет сообщение в Channel по указанному ID подключения. ID `0` используется для широковещательной отправки. |
+| `e.Broadcast(message)` | Отправляет сообщение всем подключённым Channel. |
+
+**Модули Engine:**
+
+| Поле / функция | Описание |
+|---|---|
+| `e.Low` | Интерфейс прямого доступа к Low-level API MMA. Не предоставляет `Start()` и `Close()`, поскольку жизненным циклом управляет Engine. |
+| `e.Auth` | Экземпляр `AuthManager`. Устанавливается через `e.ConfigureAuth()`. |
+| `e.Middleware.Logger()` | Возвращает стандартный Logger middleware. Самостоятельно его не регистрирует. |
+| `e.Middleware.Recovery()` | Возвращает стандартный Recovery middleware. Самостоятельно его не регистрирует. |
+
+### 2.4. Context
+
+`c` — экземпляр `*mrc.Context`, передаваемый в обычный обработчик `mrc.HandlerFunc`.
+
+**Управление цепочкой обработчиков**
+
+| Функция | Описание |
+|---|---|
+| `c.Next()` | Запускает оставшуюся часть цепочки middleware и обработчиков. |
+| `c.Abort()` | Прерывает выполнение оставшейся части цепочки. |
+| `c.IsAborted()` | Возвращает состояние прерывания цепочки. |
+
+**Контекст запроса и хранилище данных**
+
+| Функция | Описание |
+|---|---|
+| `c.Context()` | Возвращает стандартный `context.Context` текущего запроса. |
+| `c.Active()` | Проверяет, доступен ли Context для дальнейшей работы. |
+| `c.Set(key, value)` | Сохраняет значение в request-scoped хранилище. |
+| `c.Get(key)` | Получает значение из хранилища и возвращает признак его наличия. |
+| `c.GetString(key)` | Получает значение типа `string`. |
+| `c.GetInt(key)` | Получает значение типа `int`. |
+| `c.GetBool(key)` | Получает значение типа `bool`. |
+| `c.GetFloat32(key)` | Получает значение типа `float32`. |
+| `c.GetFloat64(key)` | Получает значение типа `float64`. |
+| `c.MustGet(key)` | Получает значение или вызывает panic, если ключ отсутствует. |
+| `c.Delete(key)` | Удаляет значение из request-scoped хранилища. |
+
+Типизированные getters выполняют проверку конкретного Go-типа. Они не преобразуют значения между числовыми типами; при отсутствии значения или несовпадении типа возвращают нулевое значение.
+
+**Ошибки и состояние ответа**
+
+| Функция | Описание |
+|---|---|
+| `c.Error(err)` | Сохраняет ошибку приложения в текущем Context. |
+| `c.Errors()` | Возвращает список сохранённых ошибок приложения. |
+| `c.Err()` | Возвращает первую ошибку, возникшую при записи ответа. Не возвращает список ошибок из `c.Error()`. |
+| `c.Written()` | Проверяет, был ли сформирован payload ответа. |
+| `c.ResponseStatus()` | Возвращает установленный статус ответа. |
+| `c.ResponseSize()` | Возвращает размер сформированного payload в байтах. |
+
+**Чтение и разбор запроса**
+
+| Функция | Описание |
+|---|---|
+| `c.ShouldBindJSON(destination)` | Декодирует JSON из `c.Request.Payload` в переданную структуру. При ошибке возвращает её без автоматической отправки ответа. |
+| `c.BindJSON(destination)` | Декодирует JSON. При ошибке сохраняет её через `c.Error()`, прерывает цепочку и отправляет ответ со статусом `StatusBadRequest`. |
+
+**Формирование ответа**
+
+| Функция | Описание |
+|---|---|
+| `c.Status(status)` | Устанавливает статус ответа без записи payload. |
+| `c.JSON(status, value)` | Сериализует значение в JSON и записывает его в payload с `content-type: application/json`. |
+| `c.Bytes(status, contentType, bytes)` | Записывает переданный байтовый payload с указанным Content-Type. |
+| `c.String(status, format, values...)` | Формирует строку через `fmt.Sprintf` и записывает её с `text/plain; charset=utf-8`. |
+| `c.AddResponseOption(key, value)` | Добавляет метаданные в ответ MMA. |
+| `c.AbortWithStatusJSON(status, value)` | Формирует JSON-ответ и прерывает цепочку обработчиков. |
+| `c.AbortWithStatus(status)` | Устанавливает статус без payload и прерывает цепочку обработчиков. |
+
+**Работа с аутентификацией**
+
+| Функция | Описание |
+|---|---|
+| `c.SetToken(token)` | Сохраняет `*mrc.Token` в Context. |
+| `c.Token()` | Получает сохранённый `*mrc.Token` и признак его наличия. |
+| `c.MustToken()` | Получает сохранённый токен или вызывает panic. |
+| `c.ClearToken()` | Удаляет сохранённый токен. |
+| `c.SetClaims(claims)` | Сохраняет `*mrc.Claims` в Context. При передаче `nil` удаляет Claims. |
+| `c.Claims()` | Получает Claims и признак наличия. |
+| `c.MustClaims()` | Получает Claims или вызывает panic с `claims.ErrClaimsNotFound`. |
+| `c.ClearClaims()` | Удаляет сохранённые Claims. |
+
+`c.Expire()` — инвалидирует Context после завершения callback: сбрасывает ссылки на Request, response writer, handlers и request-scoped данные. Используется внутренними адаптерами MRC.
+
+### 2.5. Request
+
+`c.Request` — объект `*mrc.Request`, содержащий данные входящего MMA-запроса.
+
+| Функция | Описание |
+|---|---|
+| `r.Context()` | Возвращает `context.Context`, связанный с выполнением запроса. |
+| `r.GetOption(key)` | Ищет опцию по ключу и возвращает её строковое значение и признак наличия. |
+| `r.GetOptionBytes(key)` | Получает значение опции в виде `[]byte`. |
+
+Поля `Request`: `Opcode`, `Version`, `ReqID`, `Route`, `Options`, `Payload`.
+
+### 2.6. ChannelContext
+
+`c` — экземпляр `*mrc.ChannelContext`, передаваемый в Channel-обработчик.
+
+| Функция | Описание |
+|---|---|
+| `c.Context()` | Возвращает контекст текущего Channel callback. |
+| `c.SendBytes(payload)` | Отправляет байтовый payload в текущее Channel-подключение. |
+| `c.SendMessage(message)` | Отправляет `ChannelMessage` в текущее Channel-подключение. |
+| `c.Broadcast(message)` | Отправляет `ChannelMessage` всем Channel-подключениям. |
+| `c.Err()` | Возвращает сохранённую ошибку отправки. |
+| `c.Expire()` | Инвалидирует ChannelContext после завершения callback и освобождает ссылки на отправителя и Request. |
+
+`SendBytes()` и `SendMessage()` не возвращают ошибку отправки. В текущей реализации ошибка, возвращённая отправителем при этих вызовах, игнорируется. Внутренний путь `Broadcast()` сохраняет ошибку в `writeErr`, доступную через `Err()`.
+
+### 2.7. Аутентификация — `mrc/auth`
+
+| Функция | Описание |
+|---|---|
+| `auth.NewAuthManager(cfg)` | Создаёт AuthManager. Проверяет конфигурацию JWT и bcrypt. |
+| `auth.NewClaims(subject)` | Создаёт Claims с указанным Subject и инициализированным хранилищем Data. |
+| `auth.ExtractBearerToken(authorization)` | Извлекает JWT из строки Authorization с Bearer-схемой. |
+| `a.GenerateToken(claims)` | Создаёт и подписывает JWT с алгоритмом HS256 на основе переданных Claims. |
+| `a.ParseToken(token)` | Проверяет подпись, срок действия и настроенные ограничения JWT; возвращает Claims. |
+| `a.HashPass(password)` | Создаёт bcrypt-хеш пароля. |
+| `a.CheckPass(password, hash)` | Проверяет пароль по bcrypt-хешу. Несовпадение пароля возвращает `false, nil`. |
+| `a.Middleware(extract)` | Создаёт JWT middleware с пользовательской функцией извлечения токена. При успешной проверке сохраняет Claims в Context; при ошибке прерывает цепочку и отправляет `StatusUnauthorized`. |
+
+`mrc.NewAuthManager()`, `mrc.NewClaims()` и `mrc.ExtractBearerToken()` также доступны в корневом пакете как обёртки над функциями `auth`.
+
+### 2.8. Claims — `mrc/auth/claims`
+
+| Функция | Описание |
+|---|---|
+| `claims.NewClaims(subject)` | Создаёт Claims с указанным Subject. |
+| `c.HasRole(role)` | Проверяет наличие роли. |
+| `c.HasAnyRole(roles...)` | Проверяет наличие хотя бы одной из переданных ролей. |
+| `c.HasAllRoles(roles...)` | Проверяет наличие всех переданных ролей. |
+| `c.AddRole(role)` | Добавляет роль, если она ещё не присутствует. |
+| `c.RemoveRole(role)` | Удаляет указанную роль. |
+| `c.HasPermission(permission)` | Проверяет наличие разрешения. |
+| `c.HasAnyPermission(permissions...)` | Проверяет наличие хотя бы одного из переданных разрешений. |
+| `c.HasAllPermissions(permissions...)` | Проверяет наличие всех переданных разрешений. |
+| `c.AddPermission(permission)` | Добавляет разрешение, если оно ещё не присутствует. |
+| `c.RemovePermission(permission)` | Удаляет указанное разрешение. |
+| `c.Set(key, value)` | Записывает пользовательское значение в `Claims.Data`. |
+| `c.Value(key)` | Получает пользовательское значение и признак наличия. |
+| `c.GetString(key)` | Получает пользовательское значение типа `string`. |
+| `c.GetInt(key)` | Получает пользовательское значение типа `int`. |
+| `c.GetBool(key)` | Получает пользовательское значение типа `bool`. |
+| `c.GetFloat32(key)` | Получает пользовательское значение типа `float32`. |
+| `c.GetFloat64(key)` | Получает пользовательское значение типа `float64`. |
+
+Typed getters используют прямое приведение типа, без автоматической конвертации.
+
+### 2.9. Middleware — `mrc/middleware`
+
+| Функция | Описание |
+|---|---|
+| `middleware.Logger()` | Создаёт Logger middleware с конфигурацией по умолчанию. |
+| `middleware.LoggerWithFormatter(formatter)` | Создаёт Logger middleware с пользовательским форматтером логов. |
+| `middleware.LoggerWithWriter(writer, routes...)` | Создаёт Logger middleware с пользовательским `io.Writer` и списком исключённых маршрутов. |
+| `middleware.LoggerWithConfig(config)` | Создаёт Logger middleware с полной конфигурацией `LogConf`: Formatter, Output, SkipRoutes и Skip. |
+| `middleware.DisableConsoleColor()` | Отключает ANSI-цвета для Logger. |
+| `middleware.ForceConsoleColor()` | Принудительно включает ANSI-цвета для Logger. |
+| `middleware.Recovery()` | Создаёт Recovery middleware с обработчиком по умолчанию и стандартным логированием. |
+| `middleware.CustomRecovery(handler)` | Создаёт Recovery middleware с пользовательским обработчиком panic. |
+| `middleware.RecoveryWithWriter(writer)` | Создаёт Recovery middleware с указанным `io.Writer` для логирования. |
+| `middleware.CustomRecoveryWithWriter(writer, handler)` | Создаёт Recovery middleware с пользовательским writer и обработчиком panic. |
+
+Методы `LogFormatterParams`:
+
+| Функция | Описание |
+|---|---|
+| `p.StatusCodeColor()` | Возвращает ANSI-цвет, соответствующий статусу ответа. |
+| `p.LatencyColor()` | Возвращает ANSI-цвет, соответствующий времени обработки запроса. |
+| `p.ResetColor()` | Возвращает ANSI-код сброса цветов терминала. |
+| `p.IsOutputColor()` | Проверяет, должен ли форматтер использовать ANSI-цвета. |
+
+Пакет также экспортирует `DefaultWriter` и `DefaultErrorWriter` — стандартные назначения вывода Logger и Recovery.
+
+### 2.10. Low-level API — `mrc/low`
+
+Low-level API предоставляет прямой доступ к MMA C ABI без High-level `Context`, маршрутизатора и автоматической сборки middleware.
+
+**Создание сервера**
+
+| Функция | Описание |
+|---|---|
+| `low.New(config)` | Создаёт Low-level сервер без TLS на основе `cabi.ServerConfig`. |
+| `low.NewWithTLS(config, tlsConfig)` | Создаёт Low-level сервер с TLS на основе конфигурации MMA и TLS. |
+
+**Методы `*low.Server`**
+
+| Функция | Описание |
+|---|---|
+| `s.Start()` | Запускает нативный MMA-сервер. |
+| `s.Close()` | Закрывает нативный сервер и освобождает его ресурсы. |
+| `s.ChangeConfig(config)` | Передаёт новую конфигурацию работающему серверу. |
+| `s.BoundPort()` | Возвращает порт, на котором сервер фактически принимает подключения. |
+| `s.Handle(route, handler)` | Регистрирует низкоуровневый обработчик обычного запроса. |
+| `s.HandleChannel(route, handler)` | Регистрирует синхронный Channel-обработчик. |
+| `s.HandleChannelAsync(route, handler)` | Регистрирует асинхронный Channel-обработчик. |
+| `s.OnChannelConnect(handler)` | Регистрирует обработчик события подключения Channel. |
+| `s.OnChannelDisconnect(handler)` | Регистрирует обработчик события отключения Channel. |
+| `s.OnChannelConnectAsync(handler)` | Регистрирует асинхронный обработчик подключения Channel. |
+| `s.OnChannelDisconnectAsync(handler)` | Регистрирует асинхронный обработчик отключения Channel. |
+| `s.SendToChannel(connectionID, response)` | Отправляет низкоуровневый MMA Response в указанное Channel-подключение. |
+
+`e.Low` предоставляет интерфейс `low.API`: `ChangeConfig`, `BoundPort`, `Handle`, `HandleChannel`, `HandleChannelAsync`, `OnChannelConnect`, `OnChannelDisconnect`, `OnChannelConnectAsync`, `OnChannelDisconnectAsync` и `SendToChannel`. Методы `Start()` и `Close()` через `e.Low` недоступны.
+
+### 2.11. Router — `mrc/router`
+
+Пакет доступен для непосредственной работы с маршрутизацией поверх `*low.Server`.
+
+| Функция | Описание |
+|---|---|
+| `router.New(server, requestTimeout)` | Создаёт Router, связанный с переданным Low-level сервером. |
+| `r.Use(handlers...)` | Добавляет глобальные middleware для последующих регистраций маршрутов. Возвращает ошибку при некорректной конфигурации. |
+| `r.Handle(route, handlers...)` | Регистрирует обычный маршрут с текущей цепочкой глобальных middleware. |
+| `r.HandleChannel(route, handler)` | Регистрирует Channel-маршрут. |
+| `r.Group(prefix, handlers...)` | Создаёт группу маршрутов с указанным префиксом и middleware. |
+
+**Методы `*router.RouterGroup`**
+
+| Функция | Описание |
+|---|---|
+| `g.Handle(route, handlers...)` | Регистрирует маршрут внутри группы с учётом префикса и middleware группы. При ошибке регистрации вызывает panic. |
+| `g.Use(handlers...)` | Добавляет middleware в группу и будущие дочерние группы. При некорректных аргументах вызывает panic. |
+| `g.Group(prefix, handlers...)` | Создаёт вложенную группу, наследующую текущий префикс и middleware родительской группы. |
+
+### 2.12. Дополнительные публичные функции корневого пакета
+
+| Функция | Описание |
+|---|---|
+| `mrc.NewContext(request, response, handlers)` | Создаёт Context вручную. Используется для пользовательских интеграций и тестов. |
+| `mrc.NewRequest(source, ctx)` | Преобразует низкоуровневый MMA Request в MRC Request. Копирует Options и Payload. |
+| `mrc.NewClaims(subject)` | Создаёт Claims для пользователя. |
+| `mrc.NewAuthManager(config)` | Создаёт независимый AuthManager. |
+
+### 2.13. Публичные типы и алиасы
+
+| Тип | Назначение |
+|---|---|
+| `mrc.Engine` | High-level сервер и точка сборки модулей MRC. |
+| `mrc.Config` | Общая конфигурация Engine, включающая Server, TLS и системные уведомления. |
+| `mrc.ServerConfig` | Конфигурация MMA-сервера. |
+| `mrc.FramerConfig` | Конфигурация бинарного формата кадров. |
+| `mrc.BigBytesConfig` | Настройки расположения полей длины и ReqID в кадре. |
+| `mrc.TLSConfig` | Пути к сертификату и ключу, тайм-аут TLS handshake. |
+| `mrc.Option` | Функциональная опция изменения `Config`. |
+| `mrc.Status` | Алиас `cabi.ResponseOpcode`. |
+| `mrc.HandlerFunc` | Тип High-level обработчика `func(*Context)`. |
+| `mrc.HandlersChain` | Срез `[]HandlerFunc`. |
+| `mrc.H` | Алиас `map[string]any` для JSON-ответов. |
+| `mrc.Context` | Контекст выполнения High-level обработчика. |
+| `mrc.Request` | Представление входящего MMA-запроса. |
+| `mrc.RequestOption` | Алиас `cabi.Option`. |
+| `mrc.ChannelContext` | Контекст Channel callback. |
+| `mrc.ChannelMessage` | Структура исходящего Channel-сообщения: ReqID, Payload и Options. |
+| `mrc.ChannelHandlerFunc` | Тип Channel-обработчика `func(*ChannelContext)`. |
+| `mrc.Claims` | Алиас `auth/claims.Claims`. |
+| `mrc.AuthManager` | Менеджер JWT и bcrypt. |
+| `mrc.AuthConfig` | Конфигурация AuthManager. |
+| `mrc.JWTConfig` | Параметры подписи и проверки JWT. |
+| `mrc.PasswordConfig` | Параметры bcrypt. |
+| `mrc.RouterGroup` | Группа маршрутов. |
+| `mrc.Token` | Структура токена, содержащая Token, ExpiresAt, IssuedAt и Claims. |
+| `mrc.ResponseWriter` | Интерфейс записи статуса, payload и опций ответа. |
+| `mrc.RouteHandler` | Низкоуровневый callback MMA RouteHandler. |
+
+`mrc.StatusOK`, `mrc.StatusBadRequest`, `mrc.StatusUnauthorized`, `mrc.StatusForbidden`, `mrc.StatusNotFound`, `mrc.StatusConflict`, `mrc.StatusInternalError`, `mrc.StatusMessage`, `mrc.StatusShutdown`, `mrc.StatusChannelConnected` и `mrc.StatusTimeout` — экспортируемые константы статусов MMA.
 
 ---
 
-## 2. Установка и быстрый старт
+## 3. Установка и быстрый старт
 
-### 2.1. Требования
+### 3.1. Требования
 
 - Go `1.26.0` или новее — версия, указанная в `go.mod`.
 - Go modules.
@@ -98,7 +393,7 @@ MRC разделяет серверную логику на несколько �
 go get github.com/HELP-Studio-D/mrc
 ```
 
-### 2.2. Быстрый старт
+### 3.2. Быстрый старт
 
 `NewWithOptions()` создаёт Engine с конфигурацией MMA по умолчанию и применяет функциональные опции. Зарегистрируйте маршруты и middleware до вызова `Run(ctx)`. High-level `Run` сам запускает сервер и закрывает его при отмене контекста; `Close()` также можно вызвать явно.
 
@@ -147,7 +442,7 @@ func main() {
 
 В примере `hello` — имя MMA route, а не HTTP URL. Для отправки запроса клиент должен сформировать кадр MMA с соответствующим route и opcode `Once`.
 
-### 2.3. Что делает быстрый старт
+### 3.3. Что делает быстрый старт
 
 1. `NewWithOptions()` получает настройки по умолчанию из C ABI и применяет `WithBindIP` и `WithPort`.
 2. `Use()` добавляет глобальные middleware.
@@ -156,9 +451,9 @@ func main() {
 
 ---
 
-## 3. Конфигурация сервера
+## 4. Конфигурация сервера
 
-### 3.1. `ServerConfig`
+### 4.1. `ServerConfig`
 
 Конфигурация может быть получена через `DefaultConfig()` и изменена вручную, либо сформирована через `NewWithOptions()`.
 
@@ -208,7 +503,7 @@ if err != nil {
 | `Framer.HeaderLength` | `29` |
 | `Framer.MaxMessageLength` | `10000000` байт |
 
-### 3.2. Функциональные опции
+### 4.2. Функциональные опции
 
 `Option` — функция `func(*ServerConfig) error`. Опции передаются в `NewWithOptions()` и применяются последовательно. При повторном указании одного параметра побеждает последняя опция.
 
@@ -242,7 +537,7 @@ if err != nil {
 
 `NewWithOptions()` сначала вызывает `DefaultConfig()`, поэтому опции изменяют значения по умолчанию, а не создают конфигурацию с нулевыми полями.
 
-### 3.3. `FramerConfig`
+### 4.3. `FramerConfig`
 
 `FramerConfig` определяет wire-раскладку протокола MMA. Конфигурации клиента и сервера должны совпадать.
 
@@ -303,7 +598,7 @@ if err != nil {
 
 Все wire-параметры, кроме серверного лимита `MaxMessageLength`, должны соответствовать конфигурации клиента. Изменение раскладки только на одной стороне нарушает разбор кадров.
 
-### 3.4. Изменение конфигурации во время работы
+### 4.4. Изменение конфигурации во время работы
 
 `Engine.ChangeConfig(newConfig)` передаёт новую конфигурацию запущенному C ABI серверу. Вызов разрешён после запуска Engine.
 
@@ -325,11 +620,11 @@ Go request context MRC получает timeout из конфигурации п
 
 ---
 
-## 4. Engine и жизненный цикл
+## 5. Engine и жизненный цикл
 
 `Engine` — точка сборки модулей MRC. Он предоставляет `Low`, `Auth` и `Middleware`, а также управляет конфигурацией и жизненным циклом High API. Реализации маршрутизации, низкоуровневого сервера, авторизации и middleware находятся в отдельных пакетах.
 
-### 4.1. API Engine
+### 5.1. API Engine
 
 | Метод / поле | Назначение |
 |---|---|
@@ -351,7 +646,7 @@ Go request context MRC получает timeout из конфигурации п
 
 Пакет `mrc/low` можно использовать напрямую, когда приложение хочет самостоятельно управлять низкоуровневым сервером.
 
-### 4.2. Жизненный цикл
+### 5.2. Жизненный цикл
 
 ```text
 New / NewWithOptions
@@ -378,7 +673,7 @@ New / NewWithOptions
 
 После успешного закрытия `Close()` можно вызывать повторно — он вернёт `nil`. Одновременные вызовы ждут один и тот же процесс закрытия и получают его результат. Если нативное закрытие завершилось ошибкой, Engine остаётся доступен для повторной попытки.
 
-### 4.3. Получение bound port
+### 5.3. Получение bound port
 
 ```go
 port, err := engine.BoundPort()
@@ -392,9 +687,9 @@ log.Printf("MMA server listens on port %d", port)
 
 ---
 
-## 5. Маршрутизация и группы
+## 6. Маршрутизация и группы
 
-### 5.1. Обычные маршруты
+### 6.1. Обычные маршруты
 
 Обработчик имеет тип:
 
@@ -419,7 +714,7 @@ engine.Handle("users.get", func(c *mrc.Context) {
 
 `Engine.Handle()` возвращает ошибку проверки route, конфликта с уже зарегистрированным route или отказа нативной регистрации.
 
-### 5.2. Группы
+### 6.2. Группы
 
 `RouterGroup` объединяет маршруты под общим префиксом и добавляет локальные middleware.
 
@@ -446,7 +741,7 @@ v1.Handle("users", listUsers)
 
 Префикс группы и route объединяются через точку: `api` + `users.list` превращается в `api.users.list`. Пустые сегменты и лишние точки удаляются; слеши не являются разделителями route.
 
-### 5.3. Middleware и порядок выполнения
+### 6.3. Middleware и порядок выполнения
 
 Глобальные middleware регистрируются через `Engine.Use()`, групповые — через `RouterGroup.Use()` или аргументы `Group()`, маршрутные обработчики передаются в `Handle()`.
 
@@ -470,7 +765,7 @@ v1.Handle("users", authMiddleware, listUsers)
 
 `Engine.Handle()` и `RouterGroup.Handle()` возвращают ошибку регистрации.
 
-### 5.4. Семантика `Next()` и `Abort()`
+### 6.4. Семантика `Next()` и `Abort()`
 
 `Context.Next()` запускает оставшуюся часть цепочки. Основной цикл `Next()` также продолжает переходить к следующим обработчикам после возврата текущего обработчика. Поэтому простое завершение middleware не останавливает цепочку.
 
@@ -499,9 +794,9 @@ func requireOption(c *mrc.Context) {
 
 ---
 
-## 6. Request и Context
+## 7 Request и Context
 
-### 6.1. Request
+### 7.1. Request
 
 `Context.Request` содержит объект `*Request`.
 
@@ -540,7 +835,7 @@ raw, exists := c.Request.GetOptionBytes("authorization")
 
 `Request.Context()` возвращает стандартный `context.Context`. Если Request или его внутренний контекст отсутствует, возвращается `context.Background()`.
 
-### 6.2. Context
+### 7.2. Context
 
 `Context` передаётся каждому `HandlerFunc`. Он предоставляет Request, работу с middleware-цепочкой, request-scoped storage, ошибки и методы ответа. Конструктор `NewContext(request, response, handlers)` также экспортирован для низкоуровневой интеграции; стандартный маршрут создаёт Context автоматически.
 
@@ -580,7 +875,7 @@ func profile(c *mrc.Context) {
 
 Хранилище существует только в пределах текущего `Context`. Оно не является хранилищем сессий между запросами.
 
-### 6.3. Ошибки запроса
+### 7.3. Ошибки запроса
 
 `Error()` добавляет ошибку в список `Context.Errors()`. Сам по себе вызов `Error()` не меняет response status, не записывает payload и не прерывает цепочку.
 
@@ -594,7 +889,7 @@ if err := doWork(c.Context()); err != nil {
 
 `Errors()` возвращает копию среза, чтобы вызывающий код не мог изменить внутренний список через полученный срез. Ошибки используются, в частности, Logger middleware.
 
-### 6.4. Срок жизни Context
+### 7.4. Срок жизни Context
 
 `Context` и `ChannelContext` относятся к одному callback. После его завершения MRC вызывает внутренний `expire()`: Context становится неактивным, response writer и handlers освобождаются, request-scoped map очищается.
 
@@ -602,9 +897,9 @@ Context не предназначен для хранения после воз�
 
 ---
 
-## 7. Разбор входных данных
+## 8. Разбор входных данных
 
-### 7.1. `ShouldBindJSON`
+### 8.1. `ShouldBindJSON`
 
 `ShouldBindJSON(destination)` декодирует `Request.Payload` в переданную структуру с помощью стандартного `encoding/json`.
 
@@ -631,7 +926,7 @@ func createUser(c *mrc.Context) {
 
 Метод возвращает `ErrEmptyPayload`, если payload пустой. Валидация обязательных полей и проверка бизнес-правил не выполняются.
 
-### 7.2. `BindJSON`
+### 8.2. `BindJSON`
 
 `BindJSON(destination)` использует `ShouldBindJSON()`. При ошибке он:
 
@@ -655,9 +950,9 @@ func createUser(c *mrc.Context) {
 
 ---
 
-## 8. Формирование ответов
+## 9. Формирование ответов
 
-### 8.1. JSON
+### 9.1. JSON
 
 `JSON(status, value)` сериализует значение через `github.com/goccy/go-json` и записывает полученные байты в payload. Response builder может удерживать payload до завершения MMA callback.
 
@@ -674,7 +969,7 @@ if err := c.JSON(mrc.StatusOK, mrc.H{
 
 Для сериализации используется `json.Marshal`. Payload не возвращается в пул буферов, поскольку MMA response builder может удерживать его до завершения route callback.
 
-### 8.2. String
+### 9.2. String
 
 `String(status, format, values...)` формирует строку через `fmt.Sprintf` и задаёт content type `text/plain; charset=utf-8`.
 
@@ -682,7 +977,7 @@ if err := c.JSON(mrc.StatusOK, mrc.H{
 _ = c.String(mrc.StatusOK, "hello, %s", "MMA")
 ```
 
-### 8.3. Data
+### 9.3. Data
 
 `Data(status, contentType, data)` записывает произвольный byte payload. Если `contentType` непустой, он добавляется как response option `content-type`.
 
@@ -694,7 +989,7 @@ _ = c.Data(
 )
 ```
 
-### 8.4. Status
+### 9.4. Status
 
 `Status(status)` устанавливает статус без записи payload:
 
@@ -706,7 +1001,7 @@ if err := c.Status(mrc.StatusNotFound); err != nil {
 
 `Status()` не устанавливает `Written() == true`. После него payload может быть записан отдельно через `JSON`, `String` или `Data`; эти методы передают собственный аргумент status в операцию записи.
 
-### 8.5. Response options
+### 9.5. Response options
 
 `AddResponseOption(key, value)` добавляет метаданные в ответ. В стандартной реализации используются следующие правила:
 
@@ -731,7 +1026,7 @@ _ = c.JSON(mrc.StatusOK, mrc.H{"status": "ok"})
 
 `JSON()` автоматически добавляет `application/json`; `String()` — `text/plain; charset=utf-8`; `Data()` использует переданный тип содержимого.
 
-### 8.6. Прерывание цепочки с ответом
+### 9.6. Прерывание цепочки с ответом
 
 ```go
 _ = c.AbortWithStatus(mrc.StatusForbidden)
@@ -748,7 +1043,7 @@ _ = c.AbortWithStatusJSON(
 
 Оба метода вызывают `Abort()`. Первый устанавливает status без payload, второй сериализует JSON и записывает payload.
 
-### 8.7. Однократная запись
+### 9.7. Однократная запись
 
 После успешной записи payload `Context.Written()` возвращает `true`. Последующие записи payload через `JSON`, `String` или `Data` отклоняются с `ErrResponseAlreadySent`. `Status()` и `AddResponseOption()` также проверяют, доступна ли запись.
 
@@ -756,9 +1051,9 @@ _ = c.AbortWithStatusJSON(
 
 ---
 
-## 9. Middleware
+## 10. Middleware
 
-### 9.1. Собственные middleware
+### 10.1. Собственные middleware
 
 Middleware имеет тот же тип, что и обработчик:
 
@@ -774,7 +1069,7 @@ engine.Use(requestLog, authentication)
 
 Middleware также передаются в `Group()` и `Handle()`.
 
-### 9.2. Logger
+### 10.2. Logger
 
 Пакет `github.com/HELP-Studio-D/mrc/middleware` содержит готовое middleware логирования.
 
@@ -832,7 +1127,7 @@ formatter := func(p middleware.LogFormatterParams) string {
 engine.Use(middleware.LoggerWithFormatter(formatter))
 ```
 
-### 9.3. Recovery
+### 10.3. Recovery
 
 Recovery middleware перехватывает Go panic, возникший во время выполнения оставшейся части request middleware/handler chain.
 
@@ -877,11 +1172,11 @@ func configureRecovery(engine *mrc.Engine) {
 
 ---
 
-## 10. Channel
+## 11. Channel
 
 MMA поддерживает два режима соединения: `Once` и `Channel`. `Once` обслуживает отдельные запросы с ответами. `Channel` переводит TCP-соединение в постоянный режим обмена сообщениями.
 
-### 10.1. Регистрация Channel handler
+### 11.1. Регистрация Channel handler
 
 ```go
 engine.HandleChannel("chat.message", func(c *mrc.ChannelContext) {
@@ -906,7 +1201,7 @@ engine.HandleChannel("chat.message", func(c *mrc.ChannelContext) {
 
 Go router проверяет обе таблицы маршрутов, поэтому одно имя нельзя зарегистрировать одновременно как обычный и Channel route.
 
-### 10.2. ChannelContext
+### 11.2. ChannelContext
 
 | Поле / метод | Назначение |
 |---|---|
@@ -919,7 +1214,7 @@ Go router проверяет обе таблицы маршрутов, поэт�
 
 `ChannelContext` действителен только во время callback. После его завершения методы отправки возвращают `ErrChannelContextExpired`.
 
-### 10.3. Отправка из Engine
+### 11.3. Отправка из Engine
 
 `Engine.SendToChannel(connectionID, message)` отправляет сообщение конкретному соединению. Идентификатор `0` зарезервирован для широковещательной отправки.
 
@@ -943,7 +1238,7 @@ if err := engine.Broadcast(message); err != nil {
 
 `ChannelMessage` содержит `ReqID`, `Payload` и `Options`. Исходящий opcode для этих сообщений устанавливается MRC как `StatusMessage`.
 
-### 10.4. Протокольная семантика
+### 11.4. Протокольная семантика
 
 - Клиент переводит соединение в Channel mode через opcode `ChannelConnect`.
 - После подключения клиент отправляет сообщения с opcode `ChannelMessage` и route зарегистрированного Channel handler.
@@ -957,11 +1252,11 @@ if err := engine.Broadcast(message); err != nil {
 
 ---
 
-## 11. Авторизация: JWT, Claims и bcrypt
+## 12. Авторизация: JWT, Claims и bcrypt
 
 Auth находится в отдельном пакете `github.com/HELP-Studio-D/mrc/auth` и доступен через `engine.Auth` после вызова `engine.ConfigureAuth()`.
 
-### 11.1. Конфигурация Auth
+### 12.1. Конфигурация Auth
 
 ```go
 err := engine.ConfigureAuth(mrc.AuthConfig{
@@ -994,7 +1289,7 @@ if err != nil {
 
 `NewAuthManager(cfg)` создаёт самостоятельный `*AuthManager`. `ConfigureAuth()` выполняет ту же инициализацию и сохраняет менеджер в `engine.Auth`. Конфигурация может быть установлена до запуска Engine. Повторный вызов до запуска заменяет текущий AuthManager.
 
-### 11.2. Claims
+### 12.2. Claims
 
 `Claims` — данные пользователя, сериализуемые в JWT.
 
@@ -1038,7 +1333,7 @@ if err != nil {
 
 `GenerateToken()` автоматически добавляет `iss`, `sub`, `aud` (если настроена), `iat` и `exp`. Срок действия вычисляется из `AccessTTL`.
 
-### 11.3. Генерация и проверка JWT
+### 12.3. Генерация и проверка JWT
 
 ```go
 claims := mrc.NewClaims(user.ID)
@@ -1071,7 +1366,7 @@ log.Println("authenticated subject:", verifiedClaims.Subject)
 
 В модуле Auth реализованы access-токены. Refresh token, серверное хранилище сессий и отзыв уже выданных токенов не реализованы.
 
-### 11.4. Password hashing
+### 12.4. Password hashing
 
 ```go
 passwordHash, err := engine.Auth.HashPass("correct horse battery staple")
@@ -1099,7 +1394,7 @@ if !valid {
 
 Пустой пароль отклоняется. Длина пароля ограничена 72 байтами — это ограничение bcrypt. Проверяется именно длина в байтах.
 
-### 11.5. JWT middleware
+### 12.5. JWT middleware
 
 MMA передаёт метаданные через `Request.Options`, поэтому извлечение токена настраивается функцией `TokenExtractor`.
 
@@ -1151,7 +1446,7 @@ func profile(c *mrc.Context) {
 }
 ```
 
-### 11.6. Claims и Token в Context
+### 12.6. Claims и Token в Context
 
 `Context` предоставляет методы для хранения проверенных claims:
 
@@ -1177,9 +1472,9 @@ type Token struct {
 
 ---
 
-## 12. Ошибки и статусы
+## 13. Ошибки и статусы
 
-### 12.1. Статусы ответа
+### 13.1. Статусы ответа
 
 `mrc.Status` — alias `cabi.ResponseOpcode`. Это коды ответа MMA, а не HTTP status codes.
 
@@ -1225,13 +1520,13 @@ type Token struct {
 
 `Handle()` и `RouterGroup.Handle()` возвращают ошибки регистрации. `HandleChannel()` также возвращает ошибку регистрации.
 
-### 12.3. Ошибки в Context
+### 13.3. Ошибки в Context
 
 `Context.Error(err)` сохраняет ошибку приложения, а `Context.Errors()` возвращает список этих ошибок. Это не то же самое, что ошибка записи ответа: ошибки writer сохраняются отдельно и могут быть возвращены из callback в C ABI.
 
 ---
 
-## 13. Ограничения и особенности реализации
+## 14. Ограничения и особенности реализации
 
 - MRC не является HTTP-сервером и не реализует HTTP request methods, URL path parameters, wildcard routing, cookies, HTTP header parsing или `net/http` handler compatibility.
 - Route — строковый идентификатор MMA. Его длина ограничена 255 байтами и route должен быть UTF-8.
@@ -1253,9 +1548,9 @@ type Token struct {
 
 ---
 
-## 14. Проверка и бенчмарки
+## 15. Проверка и бенчмарки
 
-### 14.1. Тесты
+### 15.1. Тесты
 
 Из корня модуля:
 
@@ -1267,39 +1562,9 @@ go vet ./...
 go test -cover ./...
 ```
 
-### 14.2. Benchmark
-
-В каталоге `benchmark/` находится отдельный сетевой benchmark MRC против HTTP/Gin, а также микробенчмарки JSON serialization.
-
-```bash
-cd benchmark
-go test ./cmd/bench
-go run ./cmd/bench
-```
-
-Параметры сетевого benchmark читаются из переменных окружения `BENCH_*`; локальные значения по умолчанию находятся в `benchmark/cmd/bench/.env`. Переменные окружения имеют приоритет над `.env`.
-
-Пример запуска с настройками:
-
-```powershell
-$env:BENCH_REQUESTS=500000
-$env:BENCH_CONCURRENCY=64
-$env:BENCH_WARMUP=20000
-$env:BENCH_ROUNDS=3
-go run ./cmd/bench
-```
-
-Микробенчмарки сериализации:
-
-```bash
-go test ./cmd/bench -run '^$' -bench 'Benchmark(JSONMarshal|WritePreEncodedJSON)$' -benchmem
-```
-
-Сетевой benchmark измеряет полный request/response путь: framing, TCP, обработчик, кодирование ответа и чтение на стороне клиента. Микробенчмарки отдельно сравнивают сериализацию JSON и запись заранее закодированного JSON. Результаты benchmark зависят от среды выполнения и параметров запуска; фиксированные значения производительности в документации не приводятся.
-
 ---
 
-## 15. Дополнительные типы и низкоуровневые API
+## 16. Дополнительные типы и низкоуровневые API
 
 Корневой пакет также экспортирует следующие типы:
 
@@ -1320,7 +1585,7 @@ go test ./cmd/bench -run '^$' -bench 'Benchmark(JSONMarshal|WritePreEncodedJSON)
 
 ---
 
-## 16. Структура репозитория
+## 17. Структура репозитория
 
 | Путь | Содержимое |
 |---|---|
@@ -1336,4 +1601,4 @@ go test ./cmd/bench -run '^$' -bench 'Benchmark(JSONMarshal|WritePreEncodedJSON)
 | `examples/FastStart/main.go` | Минимальный пример запуска |
 | `go.mod`, `go.sum` | Зависимости Go-модуля |
 
-Дополнительная спецификация формата кадров и C ABI находится в [MMA Network Protocol](https://github.com/Edestuss0/MMA-Network-protocol) и в примерах протокольной документации.
+Дополнительная спецификация формата кадров и C ABI находится в [MMA Network Protocol](https://github.com/Edestuss0/MMA) и в примерах протокольной документации.
