@@ -1,4 +1,3 @@
-
 package tests
 
 import (
@@ -14,7 +13,7 @@ import (
 )
 
 const (
-	mmaVersion         = 1
+	mmaVersion         = 2
 	mmaOpcodeOnce      = 2
 	testIOTimeout      = 5 * time.Second
 	reservedSuffixSize = 12
@@ -29,6 +28,7 @@ type wireResponse struct {
 	opcode  uint8
 	version uint8
 	reqID   uint32
+	route   string
 	options []wireOption
 	payload []byte
 }
@@ -252,6 +252,7 @@ func readOnceResponse(
 		version: header[int(framer.VersionPos)-1],
 	}
 
+	routeLength := int(header[int(framer.RouteLenPos)-1])
 	optionCount := header[int(framer.OptionsCountPos)-1]
 
 	suffixStart := len(header) - reservedSuffixSize
@@ -283,7 +284,9 @@ func readOnceResponse(
 		return nil, err
 	}
 
-	bodyLength := uint64(optionsLength) + uint64(payloadLength)
+	bodyLength := uint64(routeLength) +
+		uint64(optionsLength) +
+		uint64(payloadLength)
 
 	if bodyLength > uint64(framer.MaxMessageLength) {
 		return nil, fmt.Errorf("response exceeds maximum message length")
@@ -300,10 +303,14 @@ func readOnceResponse(
 		optionBytes []byte
 	)
 
-	// Response body contains options and payload.
-	// Route is not present in an MMA response.
+	// Response body contains route, options and payload.
 	for order := uint8(1); order <= 3; order++ {
 		switch {
+		case framer.RouteOrder == order:
+			end := offset + routeLength
+			response.route = string(body[offset:end])
+			offset = end
+
 		case framer.OptionsOrder == order:
 			end := offset + int(optionsLength)
 			optionBytes = body[offset:end]

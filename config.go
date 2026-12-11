@@ -121,6 +121,8 @@ func toCABIConfig(config ServerConfig) cabi.ServerConfig {
 		WriteTimeout:   config.WriteTimeout,
 		SocketBackoff:  config.SocketBackoff,
 
+		LoggingConfig: config.LoggingConfig,
+
 		Framer: cabi.FramerConfig{
 			MaxMessageLength: config.Framer.MaxMessageLength,
 			OpcodePos:        config.Framer.OpcodePos,

@@ -54,6 +54,41 @@ func WithLoggingConfig(config LoggingConfig) Option {
     }
 }
 
+func WithLoggingConfigEnabled(enabled bool) Option {
+	return func (cfg *Config) error {
+		cfg.Server.LoggingConfig.Enabled = enabled
+		return nil
+	}
+}
+
+func WithLoggingConfigQueue(capacity uint16) Option {
+	return func (cfg *Config) error {
+		cfg.Server.LoggingConfig.QueueCapacity = capacity
+		return nil
+	}
+}
+
+func WithLoggingConfigANSI(ansi bool) Option {
+	return func (cfg *Config) error {
+		cfg.Server.LoggingConfig.Ansi = ansi
+		return nil
+	}
+}
+
+func WithLoggingConfigShowTarget(showTarget bool) Option {
+	return func (cfg *Config) error {
+		cfg.Server.LoggingConfig.ShowTarget = showTarget
+		return nil
+	}
+}
+
+func WithLoggingConfigLevel(level LogLevel) Option {
+	return func (cfg *Config) error {
+		cfg.Server.LoggingConfig.Level = level
+		return nil
+	}
+}
+
 // WithMaxInFlight sets the maximum number of concurrent requests.
 func WithMaxInFlight(limit uint32) Option {
 	return func(cfg *Config) error {
