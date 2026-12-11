@@ -1,6 +1,9 @@
 package mrc
 
-import "github.com/HELP-Studio-D/mrc/internal/core"
+import (
+	cabi "github.com/Edestuss0/MMA/go"
+	"github.com/HELP-Studio-D/mrc/internal/core"
+)
 
 const (
 	StatusOK               = core.StatusOK
@@ -14,4 +17,10 @@ const (
 	StatusShutdown         = core.StatusShutdown
 	StatusChannelConnected = core.StatusChannelConnected
 	StatusTimeout          = core.StatusTimeout
+
+	LogLevelError = cabi.LogLevelError
+	LogLevelWarn  = cabi.LogLevelWarn
+	LogLevelInfo  = cabi.LogLevelInfo
+	LogLevelDebug = cabi.LogLevelDebug
+	LogLevelTrace = cabi.LogLevelTrace
 )

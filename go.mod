@@ -3,7 +3,7 @@ module github.com/HELP-Studio-D/mrc
 go 1.26.0
 
 require (
-	github.com/Edestuss0/MMA v0.3.0
+	github.com/Edestuss0/MMA v0.4.0
 	github.com/goccy/go-json v0.12.0
 )
 

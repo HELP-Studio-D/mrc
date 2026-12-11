@@ -47,6 +47,13 @@ func WithSystemOutput(output io.Writer) Option {
 	}
 }
 
+func WithLoggingConfig(config LoggingConfig) Option {
+    return func(cfg *Config) error {
+        cfg.Server.LoggingConfig = config
+        return nil
+    }
+}
+
 // WithMaxInFlight sets the maximum number of concurrent requests.
 func WithMaxInFlight(limit uint32) Option {
 	return func(cfg *Config) error {

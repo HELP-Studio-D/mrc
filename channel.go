@@ -10,6 +10,7 @@ func (e *Engine) sendToChannel(connectionID uint32, message ChannelMessage) erro
 	return e.server.SendToChannel(connectionID, low.Response{
 		Opcode:  low.StatusMessage,
 		ReqID:   message.ReqID,
+		Route:   message.Route,
 		Payload: message.Payload,
 		Options: message.Options,
 	})

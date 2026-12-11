@@ -7,6 +7,9 @@ import (
 	cabi "github.com/Edestuss0/MMA/go"
 )
 
+type LogLevel = cabi.LogLevel
+type LoggingConfig = cabi.LoggingConfig
+
 type Config struct {
 	Server ServerConfig
 	TLS    *TLSConfig
@@ -28,6 +31,7 @@ type ServerConfig struct {
 	RequestTimeout time.Duration
 	WriteTimeout   time.Duration
 	SocketBackoff  time.Duration
+	LoggingConfig  LoggingConfig
 }
 
 // Codec-config
@@ -59,8 +63,8 @@ func DefaultConfig() (Config, error) {
 	}
 
 	return Config{
-		Server: server,
-		TLS:    nil,
+		Server:              server,
+		TLS:                 nil,
 		SystemNotifications: true,
 	}, nil
 }
@@ -82,6 +86,7 @@ func DefaultServerConfig() (ServerConfig, error) {
 		RequestTimeout: output.RequestTimeout,
 		WriteTimeout:   output.WriteTimeout,
 		SocketBackoff:  output.SocketBackoff,
+		LoggingConfig:  output.LoggingConfig,
 		Framer: FramerConfig{
 			MaxMessageLength: output.Framer.MaxMessageLength,
 			OpcodePos:        output.Framer.OpcodePos,

@@ -8,6 +8,7 @@ import (
 // ChannelMessage is an outgoing message sent through a channel.
 type ChannelMessage struct {
 	ReqID   uint32
+	Route   string
 	Payload []byte
 	Options []RequestOption
 }
@@ -49,7 +50,7 @@ func (c *ChannelContext) Context() context.Context {
 
 // Send sends a payload to the current channel.
 func (c *ChannelContext) SendBytes(payload []byte) {
-    c.SendMessage(ChannelMessage{Payload: payload})
+	c.SendMessage(ChannelMessage{Payload: payload})
 }
 
 // SendMessage sends a message with optional metadata to the current channel.
