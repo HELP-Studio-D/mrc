@@ -13,6 +13,13 @@ type ChannelMessage struct {
 	Options []RequestOption
 }
 
+type ChannelConnectionContext struct {
+    ConnectionID uint32
+    Request      *Request
+}
+
+type ChannelConnectionHandlerFunc func (*ChannelConnectionContext)
+
 // ChannelHandlerFunc handles a message received through an established channel.
 type ChannelHandlerFunc func(*ChannelContext)
 

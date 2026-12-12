@@ -107,6 +107,108 @@ func (r *Router) HandleChannel(route string, handler core.ChannelHandlerFunc) er
 	return r.handleChannelWithError(route, handler)
 }
 
+func (r *Router) HandleChannelAsync(route string, handler core.ChannelHandlerFunc) error {
+	if r == nil || r.server == nil {
+		return low.ErrServerNotInitialized
+	}
+	route = cleanRoute(route)
+	if route == "" || handler == nil {
+		return ErrInvalidRoute
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	
+	if _, exists := r.routes[route]; exists {
+		return fmt.Errorf("%w: %q", ErrRouteAlreadyExists, route)
+	}
+	if _, exists := r.channelRoutes[route]; exists {
+		return fmt.Errorf("%w: %q", ErrRouteAlreadyExists, route)
+	}
+
+	callback := makeChannelRouteHandler(r.server, handler)
+	if err := r.server.HandleChannelAsync(route, callback); err != nil {
+		return err
+	}
+
+	r.channelRoutes[route] = struct{}{}
+	return nil
+}
+
+func (r *Router) OnChannelDisconnect(handler core.ChannelConnectionHandlerFunc) error {
+    if r == nil || r.server == nil {
+        return low.ErrServerNotInitialized
+    }
+    if handler == nil {
+        return ErrInvalidRoute
+    }
+
+    callback := makeChannelConnectionHandler(handler)
+
+    return r.server.OnChannelDisconnect(callback)
+}
+
+func (r *Router) OnChannelConnect(handler core.ChannelConnectionHandlerFunc) error {
+    if r == nil || r.server == nil {
+        return low.ErrServerNotInitialized
+    }
+    if handler == nil {
+        return ErrInvalidRoute
+    }
+
+    callback := makeChannelConnectionHandler(handler)
+
+    return r.server.OnChannelConnect(callback)
+}
+
+func (r *Router) OnChannelDisconnectAsync(handler core.ChannelConnectionHandlerFunc) error {
+    if r == nil || r.server == nil {
+        return low.ErrServerNotInitialized
+    }
+    if handler == nil {
+        return ErrInvalidRoute
+    }
+
+    callback := makeChannelConnectionHandler(handler)
+
+    return r.server.OnChannelDisconnectAsync(callback)
+}
+
+func (r *Router) OnChannelConnectAsync(handler core.ChannelConnectionHandlerFunc) error {
+    if r == nil || r.server == nil {
+        return low.ErrServerNotInitialized
+    }
+    if handler == nil {
+        return ErrInvalidRoute
+    }
+
+    callback := makeChannelConnectionHandler(handler)
+
+    return r.server.OnChannelConnectAsync(callback)
+}
+
+func makeChannelConnectionHandler(handler core.ChannelConnectionHandlerFunc) low.ChannelHandler {
+    return func(
+        nativeRequest *low.Request,
+        connectionID uint32,
+    ) error {
+        if nativeRequest == nil || connectionID == 0 {
+            return errors.New("mrc: invalid channel connection callback")
+        }
+
+        ctx := &core.ChannelConnectionContext{
+            ConnectionID: connectionID,
+            Request: core.NewRequest(
+                nativeRequest,
+                context.Background(),
+            ),
+        }
+
+        handler(ctx)
+        return nil
+    }
+}
+
 // HandleChannel registers a high-level channel handler.
 func (r *Router) handleChannelWithError(route string, handler core.ChannelHandlerFunc) error {
 	if r == nil || r.server == nil {
@@ -221,6 +323,7 @@ func (s channelSender) SendToChannel(connectionID uint32, message core.ChannelMe
 	return s.server.SendToChannel(connectionID, low.Response{
 		Opcode:  low.StatusMessage,
 		ReqID:   message.ReqID,
+		Route:   message.Route,
 		Payload: message.Payload,
 		Options: message.Options,
 	})

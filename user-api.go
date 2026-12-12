@@ -109,3 +109,33 @@ func (e *Engine) Broadcast(message ChannelMessage) {
 		e.systemNotify("ERROR", err.Error())
 	}
 }
+
+func (e *Engine) HandleChannelAsync(route string, handler ChannelHandlerFunc) {
+	if err := e.router.HandleChannelAsync(route, handler); err != nil {
+		panic(err.Error())
+	}
+}
+
+func (e *Engine) OnChannelConnect(handler ChannelConnectionHandlerFunc) {
+	if err := e.router.OnChannelConnect(handler); err != nil {
+		e.systemNotify("ERROR", err.Error())
+	}
+}
+
+func (e *Engine) OnChannelDisconnect(handler ChannelConnectionHandlerFunc) {
+	if err := e.router.OnChannelDisconnect(handler); err != nil {
+		e.systemNotify("ERROR", err.Error())
+	}
+}
+
+func (e *Engine) OnChannelConnectAsync(handler ChannelConnectionHandlerFunc) {
+	if err := e.router.OnChannelConnectAsync(handler); err != nil {
+		e.systemNotify("ERROR", err.Error())
+	}
+}
+
+func (e *Engine) OnChannelDisconnectAsync(handler ChannelConnectionHandlerFunc) {
+	if err := e.router.OnChannelDisconnectAsync(handler); err != nil {
+		e.systemNotify("ERROR", err.Error())
+	}
+}

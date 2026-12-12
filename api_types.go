@@ -12,31 +12,33 @@ import (
 )
 
 type (
-	Status             = core.Status
-	HandlerFunc        = core.HandlerFunc
-	HandlersChain      = core.HandlersChain
-	H                  = core.H
-	Context            = core.Context
-	ResponseWriter     = core.ResponseWriter
-	Request            = core.Request
-	Token              = core.Token
-	RouteHandler       = low.Handler
-	RequestOption      = core.RequestOption
-	ChannelContext     = core.ChannelContext
-	ChannelMessage     = core.ChannelMessage
-	ChannelHandlerFunc = core.ChannelHandlerFunc
-	Claims             = claims.Claims
-	AuthManager        = auth.AuthManager
-	AuthConfig         = auth.AuthConfig
-	TokenExtractor     = auth.TokenExtractor
-	LogConf            = middleware.LogConf
-	LogFormatter       = middleware.LogFormatter
-	LogFormatterParams = middleware.LogFormatterParams
-	Skipper            = middleware.Skipper
-	RecoveryFunc       = middleware.RecoveryFunc
-	JWTConfig          = auth.JWTConfig
-	PasswordConfig     = auth.PasswordConfig
-	RouterGroup        = router.RouterGroup
+	Status                       = core.Status
+	HandlerFunc                  = core.HandlerFunc
+	HandlersChain                = core.HandlersChain
+	H                            = core.H
+	Context                      = core.Context
+	ResponseWriter               = core.ResponseWriter
+	Request                      = core.Request
+	Token                        = core.Token
+	RouteHandler                 = low.Handler
+	RequestOption                = core.RequestOption
+	ChannelContext               = core.ChannelContext
+	ChannelMessage               = core.ChannelMessage
+	ChannelHandlerFunc           = core.ChannelHandlerFunc
+	ChannelConnectionContext     = core.ChannelConnectionContext
+	ChannelConnectionHandlerFunc = core.ChannelConnectionHandlerFunc
+	Claims                       = claims.Claims
+	AuthManager                  = auth.AuthManager
+	AuthConfig                   = auth.AuthConfig
+	TokenExtractor               = auth.TokenExtractor
+	LogConf                      = middleware.LogConf
+	LogFormatter                 = middleware.LogFormatter
+	LogFormatterParams           = middleware.LogFormatterParams
+	Skipper                      = middleware.Skipper
+	RecoveryFunc                 = middleware.RecoveryFunc
+	JWTConfig                    = auth.JWTConfig
+	PasswordConfig               = auth.PasswordConfig
+	RouterGroup                  = router.RouterGroup
 )
 
 // NewContext creates a Context. It is primarily useful for custom integrations
